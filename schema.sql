@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS test_sessions (
 
 CREATE TABLE IF NOT EXISTS saved (
   user_id INTEGER NOT NULL,
-  type TEXT NOT NULL,              -- careers | courses | programs
+  type TEXT NOT NULL,              -- careers | programs
   item_id TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   PRIMARY KEY (user_id, type, item_id)

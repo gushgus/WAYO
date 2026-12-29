@@ -1,5 +1,5 @@
-// 직업·전공·교육 과정·프로그램의 예시 자료. 기관·금액·날짜는 모두 지어낸 예시다.
-import type { Career, Course, Program } from "../src/types";
+// 직업·전공·프로그램의 예시 자료(기관·금액·날짜는 모두 지어낸 예시)와 나라별 교육 환경.
+import type { Career, Country, Program } from "../src/types";
 
 export const CAREERS: Career[] = [
   { id: "sw-dev", kind: "job", name: "소프트웨어 개발자", field: "기술", icon: "rocket", summary: "생각한 기능을 코드로 만들어요", traits: [["make",3],["inquire",2],["s_make",2],["s_analyze",2]], list: ["필요한 기능을 정하고 설계해요", "코드를 쓰고 동작을 확인해요", "문제를 찾아 고치고 더 낫게 만들어요"], env: [["주로 있는 곳", "사무실, 집"], ["함께하는 사람", "기획자, 디자이너, 개발자"], ["일하는 방식", "작게 만들고 자주 고쳐요"]], future: "여러 산업에서 소프트웨어를 쓰기 때문에 일하는 곳이 다양해요.", related: ["computer"], similar: ["app-planner", "security"] },
@@ -23,12 +23,17 @@ export const CAREERS: Career[] = [
   { id: "marine-bio", kind: "major", name: "해양생물학", field: "자연", icon: "flask", summary: "바다 생물과 환경을 배워요", traits: [["inquire",3],["make",1],["s_analyze",2]], list: ["생물의 구조와 생태", "바다 환경 조사", "실험과 현장 실습"], methods: "강의와 실험, 현장 조사를 함께 해요.", related: ["marine"], similar: [] },
 ];
 
-export const COURSES: Course[] = [
-  { id: "c1", majorId: "robotics", name: "로봇공학과", school: "예시 로봇대학", country: "한국", icon: "rocket", years: "4년", style: "프로젝트 중심", tags: ["프로젝트 중심", "팀 활동", "한국어"], together: 75, practice: 75, language: "한국어", tuition: "연 480만 원", tuitionWon: 4800000, living: "월 60만 원 정도", requirement: "고등학교 졸업 또는 졸업 예정", period: "4년 (8학기)", dorm: "", learn: ["1학년: 로봇의 기초와 간단한 만들기", "2학년: 기계, 전자, 코딩을 나눠 배우기", "3학년부터: 팀을 이뤄 로봇 한 대 완성하기"], checkedAt: "2026-12-20" },
-  { id: "c2", majorId: "robotics", name: "메카트로닉스 과정", school: "예시 응용과학대학", country: "독일", icon: "planet", years: "3년", style: "실습과 이론 반반", tags: ["실습과 이론", "개인 실습실", "영어"], together: 35, practice: 55, language: "영어 (중급 이상)", tuition: "확인 필요", tuitionWon: null, living: "월 130만 원", requirement: "고등학교 졸업, 영어 성적", period: "3년", dorm: "", learn: ["1학년: 수학과 물리, 회로 기초", "2학년: 제어와 설계", "3학년: 기업 실습"], checkedAt: "2026-12-20" },
-  { id: "c3", majorId: "robotics", name: "로봇 제작 실무 과정", school: "예시 기술교육원", country: "한국", icon: "flask", years: "1년", style: "실습 중심", tags: ["실습 중심", "소규모 팀", "한국어"], together: 60, practice: 95, language: "한국어", tuition: "무료", tuitionWon: 0, living: "확인 필요", requirement: "고등학교 졸업 또는 졸업 예정", period: "1년", dorm: "", learn: ["공구와 부품 다루기", "로봇 조립과 정비", "현장 과제"], checkedAt: "2026-12-20" },
-  { id: "c4", majorId: "computer", name: "컴퓨터공학과", school: "예시 미래대학", country: "한국", icon: "rocket", years: "4년", style: "이론과 프로젝트", tags: ["이론과 프로젝트", "팀 활동", "한국어"], together: 55, practice: 50, language: "한국어", tuition: "연 420만 원", tuitionWon: 4200000, living: "월 60만 원 정도", requirement: "고등학교 졸업 또는 졸업 예정", period: "4년", dorm: "", learn: ["1학년: 프로그래밍 기초", "2학년: 자료 구조와 운영체제", "3학년부터: 프로젝트"], checkedAt: "2026-12-20" },
-  { id: "c5", majorId: "media", name: "디지털콘텐츠학과", school: "예시 디자인학교", country: "한국", icon: "palette", years: "4년", style: "작품 중심", tags: ["작품 중심", "개인 작업", "한국어"], together: 40, practice: 85, language: "한국어", tuition: "연 600만 원", tuitionWon: 6000000, living: "월 60만 원 정도", requirement: "고등학교 졸업, 작품 제출", period: "4년", dorm: "", learn: ["1학년: 그리기와 구성", "2학년: 영상과 화면", "4학년: 졸업 작품"], checkedAt: "2026-12-20" },
+// 피그마 "12. 교육 환경 비교 (나라 비교)"의 글 그대로. 미국의 표 내용은 시안에 없어 비워 둔다.
+export const COUNTRIES: Country[] = [
+  { code: "kr", name: "대한민국", summary: "강의와 이론 중심, 전공에 따라 실습", tags: ["이론", "안내"], info: {
+    "교육 방식": "강의와 이론 중심, 전공에 따라 실습", "학습 환경": "개인 학습과 팀 과제", "대표 분야": "IT, 반도체, 콘텐츠, 의료", "언어": "한국어",
+    "1년 학비": "국공립 425만 원\n사립 823만 원", "생활비": "지역과 기숙사 여부에 따라 달라요", "지원 조건": "고교 졸업(예정), 수시 또는 정시",
+    "기간": "보통 4년", "학기 시작": "3월", "비자": "필요 없음", "장학금": "국가장학금, 교내 장학금" } },
+  { code: "us", name: "미국", summary: "토론, 과제, 프로젝트 중심", tags: ["함께", "다양하게"], info: { "교육 방식": "토론, 과제, 프로젝트 중심" } },
+  { code: "de", name: "독일", summary: "종합대학은 이론, 응용과학대학은 실습 중심", tags: ["실습", "자율"], info: {
+    "교육 방식": "종합대학은 이론, 응용과학대학은 실습 중심", "학습 환경": "스스로 계획하는 개인 학습, 세미나", "대표 분야": "기계, 자동차, 공학, 자연과학", "언어": "학사는 대부분 독일어, 일부 영어 과정",
+    "1년 학비": "국공립은 대부분 무료\n학기 등록비 약 150~400유로", "생활비": "월 992유로 (비자용 증명 금액)", "지원 조건": "일반고는 수능 성적 조건\n직업계고는 별도 조건",
+    "기간": "보통 3~4년", "학기 시작": "주로 10월", "비자": "학생 비자 또는 체류 허가", "장학금": "DAAD, 재단 장학금" } },
 ];
 
 const P = (p: Omit<Program, "checkedAt" | "language"> & { language?: string }): Program => ({ language: "한국어", checkedAt: "2026-12-20", ...p });
