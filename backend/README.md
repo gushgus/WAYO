@@ -4,10 +4,11 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 지금�
 
 ## 실행
 
-1. MySQL 에 데이터베이스를 만들고 표를 넣는다. 팀 `schema.sql` 이 올라오기 전에는 임시 파일을 쓴다.
-   `mysql -u root -p -e "CREATE DATABASE wayo"` → MySQL 에서 `USE wayo; SOURCE dev/auth-tables.temp.sql;`
-2. `.env.example` 을 `.env` 로 복사해 값을 채운다.
-3. `npm install` → `npm run dev`
+1. `npm install`
+2. `npm run setup`: 구글 클라이언트 ID 와 MySQL root 비밀번호를 물어보고, `wayo` 데이터베이스와 전용 계정, 임시 표, `.env` 를 만든다. root 비밀번호는 저장하지 않는다.
+3. `npm run dev`
+
+직접 하려면 `.env.example` 을 `.env` 로 복사해 채우고 `dev/auth-tables.temp.sql` 을 실행한다.
 
 `GOOGLE_CLIENT_ID` 는 구글 클라우드 콘솔에서 OAuth 클라이언트 ID(웹 애플리케이션)로 만들고, "승인된 자바스크립트 원본"에 화면 주소(예: `http://localhost`, `http://localhost:5173`)를 넣는다.
 

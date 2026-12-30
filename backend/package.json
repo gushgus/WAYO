@@ -4,6 +4,7 @@
   "type": "module",
   "engines": { "node": ">=22.18" },
   "scripts": {
+    "setup": "node dev/setup.ts",
     "dev": "node --env-file=.env --watch src/server.ts",
     "start": "node --env-file-if-exists=.env src/server.ts",
     "typecheck": "tsc",
