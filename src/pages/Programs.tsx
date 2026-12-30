@@ -66,7 +66,7 @@ export function ProgramList() {
           <button type="button" className="btn btn-yellow" onClick={() => setParams({}, { replace: true })}>조건 모두 지우기</button>
         </Notice>
       )}
-      <p className="text-center text-xs opacity-75">화면 속 기관, 금액, 날짜는 예시예요</p>
+      <p className="text-center text-xs opacity-75">{programs.some(p => p.url) ? "신청 전에 공식 페이지에서 다시 확인해 주세요" : "화면 속 기관, 금액, 날짜는 예시예요"}</p>
 
       {sheet && (
         <Sheet title={`${FILTERS[sheet].label} 고르기`} onClose={() => setSheet("")}>
@@ -90,7 +90,7 @@ export function ProgramDetail() {
   if (!p) return <Screen tab="/programs"><Back /><Notice title="없는 프로그램이에요"><Link to="/programs" className="btn btn-yellow">프로그램 목록으로</Link></Notice></Screen>;
   const state = status(p, today);
   const facts = [
-    ["신청 기간", `${md(p.applyFrom)} ~ ${md(p.applyTo)}`], ["활동 기간", p.activity], ["장소", p.online ? "온라인" : `${p.country} (자세한 곳은 확인 필요)`],
+    ["신청 기간", `${p.applyFrom ? md(p.applyFrom) : "시작일 확인 필요"} ~ ${md(p.applyTo)}`], ["활동 기간", p.activity], ["장소", p.place ?? (p.online ? "온라인" : `${p.country} (자세한 곳은 확인 필요)`)],
     ["대상", p.eligibility], ["비용", p.cost], ["언어", p.language],
   ];
   const linked = p.careers.map(i => careers.find(c => c.id === i)!).filter(Boolean);
@@ -113,11 +113,11 @@ export function ProgramDetail() {
       <H2>이런 걸 해요</H2>
       <Stars items={p.todo} />
       {linked.length > 0 && <><H2>이어지는 진로</H2>{linked.map(c => <Row key={c.id} to={`/careers/${c.id}`} icon={c.icon} title={c.name} sub={c.kind === "job" ? "직업" : "전공"} />)}</>}
-      <button type="button" className="btn btn-yellow" disabled={state === "closed"} onClick={() => toast("예시 프로그램이라 연결할 신청 페이지가 없어요")}>
+      <button type="button" className="btn btn-yellow" disabled={state === "closed"} onClick={() => (p.url ? window.open(p.url, "_blank", "noopener") : toast("예시 프로그램이라 연결할 신청 페이지가 없어요"))}>
         {state === "closed" ? "신청이 마감됐어요" : <>신청 페이지 보기<ExternalLink size={16} /></>}
       </button>
       {state === "closed" && <Link to="/programs" className="chip mx-auto">다른 프로그램 보기</Link>}
-      <p className="text-center text-xs opacity-75">정보 확인 날짜 {p.checkedAt.replaceAll("-", ".")}<br />화면 속 기관, 금액, 날짜는 예시예요</p>
+      <p className="text-center text-xs opacity-75">정보 확인 날짜 {p.checkedAt.replaceAll("-", ".")}<br />{p.url ? "신청 전에 공식 페이지에서 다시 확인해 주세요" : "화면 속 기관, 금액, 날짜는 예시예요"}</p>
     </Screen>
   );
 }

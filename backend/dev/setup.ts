@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { parseEnv } from "node:util";
-import mysql from "mysql2/promise";
+import mysql, { type RowDataPacket } from "mysql2/promise";
 
 const envFile = new URL("../.env", import.meta.url);
 const file = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -46,7 +46,12 @@ async function main() {
     await db.query("ALTER USER 'wayo'@'localhost' IDENTIFIED BY ?", [password]);
     await db.query("GRANT ALL PRIVILEGES ON wayo.* TO 'wayo'@'localhost'");
     await db.query("USE wayo");
-    await db.query(file("auth-tables.temp.sql"));
+    await db.query(file("tables.temp.sql"));
+    // 처음 버전으로 설치한 컴퓨터에는 고민 칸이 없다.
+    const [worry] = await db.query<RowDataPacket[]>("SHOW COLUMNS FROM user_profiles LIKE 'worry'");
+    if (!worry.length) await db.query("ALTER TABLE user_profiles ADD COLUMN worry VARCHAR(60) NOT NULL DEFAULT ''");
+    const [programs] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE 'youth_opportunities'");
+    if (!programs.length) await db.query(file("../../db/mysql/youth_opportunities_mysql.sql"));
 
     put("GOOGLE_CLIENT_ID", clientId);
     if ((env.JWT_SECRET ?? "").length < 32) put("JWT_SECRET", randomBytes(48).toString("base64url"));

@@ -78,7 +78,5 @@ export function authRoutes({ repo, verifyGoogle, googleClientId, jwtSecret, prod
     res.json({ ok: true });
   });
 
-  router.get("/me", requireUser, (_req, res) => { res.json(res.locals.user); });
-
   return { router, requireUser };
 }

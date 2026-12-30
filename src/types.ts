@@ -80,6 +80,9 @@ export type Program = {
   reason: string;
   careers: string[];
   checkedAt: string;
+  /** 실제 공고에만 있다. 예시 프로그램에는 없다. */
+  url?: string;
+  place?: string;
 };
 
 export type Score = { id: string; label: string; sum: number; score: number };
