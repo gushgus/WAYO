@@ -1,6 +1,6 @@
 # WAYO 백엔드
 
-Express, TypeScript, MySQL 8.4, Node.js 24. 지금은 구글 가입·로그인만 있다.
+Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 지금은 구글 가입·로그인만 있다.
 
 ## 실행
 

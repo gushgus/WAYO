@@ -8,7 +8,7 @@ import { createApp } from "../src/app.ts";
 import { authRepository } from "../src/auth-repository.ts";
 
 const name = `wayo_test_${process.pid}`;
-const conn = { host: process.env.DB_HOST ?? "127.0.0.1", port: Number(process.env.DB_PORT ?? 3306), user: process.env.DB_USER ?? "root", password: process.env.DB_PASSWORD ?? "" };
+const conn = { host: process.env.DB_HOST ?? "127.0.0.1", port: Number(process.env.DB_PORT ?? 3306), user: process.env.DB_USER ?? "root", password: process.env.DB_PASSWORD ?? "", allowPublicKeyRetrieval: true };
 let db: Pool;
 let base = "";
 let close = () => {};
