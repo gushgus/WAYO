@@ -4,9 +4,11 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import mysql, { type Pool, type RowDataPacket } from "mysql2/promise";
+import { activityRepository } from "../src/activity.ts";
 import { createApp } from "../src/app.ts";
 import { authRepository } from "../src/auth-repository.ts";
 import { memberRepository } from "../src/member-repository.ts";
+import { testRepository } from "../src/self-test/repository.ts";
 
 const name = `wayo_test_${process.pid}`;
 const conn = { host: process.env.DB_HOST ?? "127.0.0.1", port: Number(process.env.DB_PORT ?? 3306), user: process.env.DB_USER ?? "root", password: process.env.DB_PASSWORD ?? "", allowPublicKeyRetrieval: true };
@@ -19,10 +21,11 @@ before(async () => {
   await setup.query(`CREATE DATABASE ${name}; USE ${name};`);
   await setup.query(await readFile(new URL("../dev/tables.temp.sql", import.meta.url), "utf8"));
   await setup.query(await readFile(new URL("../../db/mysql/youth_opportunities_mysql.sql", import.meta.url), "utf8"));
+  await setup.query(await readFile(new URL("../../db/mysql/program_env_tags_mysql.sql", import.meta.url), "utf8"));
   await setup.end();
   db = mysql.createPool({ ...conn, database: name, charset: "utf8mb4" });
   const app = createApp({
-    repo: authRepository(db), members: memberRepository(db), googleClientId: "test-client", jwtSecret: "x".repeat(32), production: false, trustProxy: 1,
+    repo: authRepository(db), members: memberRepository(db), tests: testRepository(db), activities: activityRepository(db), googleClientId: "test-client", jwtSecret: "x".repeat(32), production: false, trustProxy: 1,
     // 구글 대신: "ok:민지" 는 통과, 나머지는 가짜로 본다.
     verifyGoogle: async c => (c.startsWith("ok:") ? { sub: c.slice(3), email: `${c.slice(3)}@example.com`, name: c.slice(3) } : null),
   });
@@ -160,4 +163,85 @@ test("저장은 내 것만 바뀌고, 탈퇴하면 기록이 모두 지워진다
   assert.equal((await call("GET", "/me", undefined, mine)).status, 401);
   assert.equal((await call("POST", "/auth/refresh", undefined, { cookie: a.cookie })).status, 401);
   assert.equal(await count("saved_items"), 0);
+});
+
+const bearer = async (sub: string) => ({ authorization: `Bearer ${(await signup(sub)).body.token}` });
+/** 학습 환경은 함께·실습·자율·깊게 쪽으로 답한다. */
+function answerFor(q: { id: string; kind: string; options: { value: string }[] }) {
+  if (q.kind === "triple") return `${q.options[0].value},${q.options[1].value}`;
+  if (q.kind === "ab") return ["q46", "q48", "q50", "q52"].includes(q.id) ? "2" : "-2";
+  return q.options[Number(q.id.slice(1)) % q.options.length].value;
+}
+
+test("테스트: 답을 저장하고 이어서 하고, 끝낸 결과를 보관한다", async () => {
+  const [mine, other] = [await bearer("tester"), await bearer("stranger")];
+  await call("PUT", "/me/profile", { grade: "고1", fields: ["기술"] }, mine);
+  assert.equal((await call("GET", "/tests/current")).status, 401);
+  assert.equal((await call("GET", "/catalog", undefined, mine)).body.programs[0].match, null);
+
+  const [a, b] = await Promise.all([call("POST", "/test-sessions", undefined, mine), call("POST", "/test-sessions", undefined, mine)]);
+  assert.equal(a.body.id, b.body.id);
+  const { id, questions } = a.body;
+  assert.equal(questions.length, 59);
+  const path = `/test-sessions/${id}`;
+  assert.equal((await call("PUT", `${path}/answers/q1`, { answer: "9" }, mine)).status, 400);
+  assert.equal((await call("PUT", `${path}/answers/q1`, { answer: "3" }, other)).status, 404);
+  await call("PUT", `${path}/answers/q1`, { answer: "3" }, mine);
+  await call("PUT", `${path}/answers/q1`, { answer: "5" }, mine);
+  assert.deepEqual((await call("POST", "/test-sessions", undefined, mine)).body.answers, { q1: "5" });
+  assert.equal((await call("GET", "/me", undefined, mine)).body.inProgress, true);
+  assert.equal((await call("POST", `${path}/complete`, undefined, mine)).body.code, "TEST_INCOMPLETE");
+
+  for (const q of questions) assert.equal((await call("PUT", `${path}/answers/${q.id}`, { answer: answerFor(q) }, mine)).status, 200);
+  assert.equal((await call("POST", `${path}/complete`, undefined, other)).status, 404);
+  assert.equal((await call("POST", `${path}/complete`, undefined, mine)).status, 200);
+  assert.equal((await call("POST", `${path}/complete`, undefined, mine)).status, 200);
+  assert.equal((await call("PUT", `${path}/answers/q1`, { answer: "1" }, mine)).status, 409);
+
+  const me = (await call("GET", "/me", undefined, mine)).body;
+  assert.deepEqual([me.tests.length, me.inProgress], [1, false]);
+  assert.ok(Math.abs(Date.now() - Date.parse(me.tests[0].completed_at)) < 60_000);
+  assert.deepEqual(me.tests[0].result.env.map((x: { label: string }) => x.label), ["함께", "실습", "자율", "깊게"]);
+
+  const programs = (await call("GET", "/catalog", undefined, mine)).body.programs;
+  const match = (x: string) => programs.find((p: { id: string }) => p.id === x).match;
+  assert.deepEqual(match("P020"), { score: 8, same: ["함께", "실습", "자율"] });
+  assert.equal(match("P011").score, -8);
+
+  const again = await call("POST", "/test-sessions", undefined, mine);
+  assert.notEqual(again.body.id, id);
+  assert.equal((await call("GET", "/me", undefined, mine)).body.tests.length, 1);
+});
+
+test("활동 기록: 남길 것만 남기고, 탈퇴하면 답과 함께 지운다", async () => {
+  const mine = await bearer("walker");
+  const log = (body: unknown) => call("POST", "/me/activities", body, mine);
+  for (const [type, id] of [["programs", "P001"], ["careers", "sw-dev"], ["programs", "P001"]]) assert.equal((await log({ action: "view", type, id })).status, 200);
+  await log({ action: "apply_click", type: "programs", id: "P001" });
+  assert.equal((await log({ action: "test_complete", type: "test", id: "1" })).status, 400);
+  assert.equal((await log({ action: "view", type: "programs", id: "P999" })).status, 404);
+  assert.equal((await log({ action: "view" })).status, 404);
+  await call("PUT", "/me/saved/programs/P002", undefined, mine);
+  const session = await call("POST", "/test-sessions", undefined, mine);
+  await call("PUT", `/test-sessions/${session.body.id}/answers/q1`, { answer: "3" }, mine);
+
+  const me = (await call("GET", "/me", undefined, mine)).body;
+  assert.deepEqual(me.recent, [{ type: "careers", id: "sw-dev" }, { type: "programs", id: "P001" }]);
+  const [rows] = await db.query<RowDataPacket[]>("SELECT action FROM activity_logs WHERE user_id = ? ORDER BY id", [me.id]);
+  assert.deepEqual(rows.map(r => r.action), ["view", "view", "apply_click", "save", "test_start"]);
+
+  await call("DELETE", "/me", undefined, mine);
+  for (const [table, where] of [["activity_logs", `user_id = ${me.id}`], ["test_sessions", `user_id = ${me.id}`], ["test_answers", `session_id = ${session.body.id}`]]) {
+    assert.equal(await count(`${table} WHERE ${where}`), 0);
+  }
+});
+
+test("여러 항목을 한꺼번에 저장해도 모두 성공한다", async () => {
+  const mine = await bearer("fast");
+  const all = await Promise.all(Array.from({ length: 20 }, (_, i) => call("PUT", `/me/saved/programs/P${String(i + 1).padStart(3, "0")}`, undefined, mine)));
+  assert.ok(all.every(r => r.status === 200));
+});
+
+test("공고 20건에 학습 환경 태그가 모두 있다", async () => {
+  assert.equal(await count("program_env_tags"), 20);
 });

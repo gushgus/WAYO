@@ -55,7 +55,7 @@ export function memberRepository(db: Pool) {
     },
 
     async programs() {
-      const [rows] = await db.query<RowDataPacket[]>({ sql: "SELECT * FROM youth_opportunities ORDER BY application_deadline, id", dateStrings: true });
+      const [rows] = await db.query<RowDataPacket[]>({ sql: "SELECT o.*, t.social, t.study, t.guidance, t.focus FROM youth_opportunities o LEFT JOIN program_env_tags t ON t.program_id = o.id ORDER BY o.application_deadline, o.id", dateStrings: true });
       return rows.map(toProgram);
     },
   };

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Catalog, Profile, Saved, TestRow } from "./types";
 
 const KEY = "wayo-token";
@@ -43,6 +43,8 @@ export type Me = {
   saved: Saved;
   tests: TestRow[];
   inProgress: boolean;
+  /** 최근에 본 것. 활동 기록이 없는 백엔드에서는 오지 않는다. */
+  recent?: { type: keyof Saved; id: string }[];
 };
 type State = {
   token: string;
@@ -121,4 +123,20 @@ export async function toggleSaved(type: keyof Saved, id: string) {
     apply(on);
     toast((e as Error).message);
   }
+}
+
+/** 활동 기록은 실패해도 화면을 막지 않는다. */
+export function track(action: "view" | "apply_click", type: keyof Saved, id: string) {
+  const data = state.data;
+  if (!data?.recent) return;
+  if (action === "view") {
+    const rest = data.recent.filter((x) => x.type !== type || x.id !== id);
+    set({ data: { ...data, recent: [{ type, id }, ...rest].slice(0, 5) } });
+  }
+  api("/me/activities", "POST", { action, type, id }).catch(() => {});
+}
+export function useView(type: keyof Saved, id?: string) {
+  useEffect(() => {
+    if (id) track("view", type, id);
+  }, [type, id]);
 }

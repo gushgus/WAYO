@@ -1,11 +1,14 @@
 import cookieParser from "cookie-parser";
 import express from "express";
+import type { ActivityRepository } from "./activity.ts";
 import { type AuthDeps, authRoutes } from "./auth.ts";
 import { errorHandler, HttpError } from "./errors.ts";
 import type { MemberRepository } from "./member-repository.ts";
 import { memberRoutes } from "./member.ts";
+import type { TestRepository } from "./self-test/repository.ts";
+import { testRoutes } from "./self-test/routes.ts";
 
-export function createApp(deps: AuthDeps & { members: MemberRepository; trustProxy: number }) {
+export function createApp(deps: AuthDeps & { members: MemberRepository; tests: TestRepository; activities: ActivityRepository; trustProxy: number }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", deps.trustProxy);
@@ -13,7 +16,7 @@ export function createApp(deps: AuthDeps & { members: MemberRepository; trustPro
   app.use((_req, res, next) => { res.set("cache-control", "no-store"); next(); });
 
   const auth = authRoutes(deps);
-  app.use("/api/v1", auth.router, memberRoutes(deps.members, auth.requireUser));
+  app.use("/api/v1", auth.router, memberRoutes(deps.members, deps.tests, deps.activities, auth.requireUser), testRoutes(deps.tests, deps.members, deps.activities));
 
   app.use(() => { throw new HttpError(404, "NOT_FOUND", "없는 주소예요"); });
   app.use(errorHandler);

@@ -6,7 +6,7 @@ import type { AuthRepository, User } from "./auth-repository.ts";
 import { errorBody, HttpError } from "./errors.ts";
 import type { VerifyGoogle } from "./google.ts";
 
-const CONSENT_VERSION = "2026-12-v1";
+const CONSENT_VERSION = "2026-12-v2";
 const CONSENTS = ["age_14", "terms", "privacy"].map(type => ({ type, version: CONSENT_VERSION }));
 const ACCESS_TTL = "1h";
 const REFRESH_DAYS = 30;

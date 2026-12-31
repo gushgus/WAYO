@@ -52,6 +52,7 @@ async function main() {
     if (!worry.length) await db.query("ALTER TABLE user_profiles ADD COLUMN worry VARCHAR(60) NOT NULL DEFAULT ''");
     const [programs] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE 'youth_opportunities'");
     if (!programs.length) await db.query(file("../../db/mysql/youth_opportunities_mysql.sql"));
+    await db.query(file("../../db/mysql/program_env_tags_mysql.sql"));
 
     put("GOOGLE_CLIENT_ID", clientId);
     if ((env.JWT_SECRET ?? "").length < 32) put("JWT_SECRET", randomBytes(48).toString("base64url"));

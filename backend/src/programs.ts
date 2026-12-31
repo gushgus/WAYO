@@ -1,5 +1,6 @@
 // 공고 표(youth_opportunities) 한 줄을 화면이 쓰는 프로그램 모양으로 바꾼다.
 import type { RowDataPacket } from "mysql2/promise";
+import type { EnvTags } from "./env-match.ts";
 
 const GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
 const MIDDLE = "중1~중3", HIGH = "고1~고3", ALL = "중1~고3";
@@ -54,7 +55,7 @@ export function toProgram(r: RowDataPacket) {
     applyFrom: r.application_start ?? "", applyTo: r.application_deadline as string,
     eligibility: r.eligibility, language: r.language, activity: r.program_period,
     intro: r.summary, todo: [`참가 방식: ${r.participation_type}`, `혜택: ${r.benefits}`, `보호자 동의: ${consent}`],
-    reason: "", careers, url: r.official_url, checkedAt: r.last_verified,
+    reason: "", careers, env: [r.social, r.study, r.guidance, r.focus] as EnvTags, url: r.official_url, checkedAt: r.last_verified,
   };
 }
 export type Program = ReturnType<typeof toProgram>;
