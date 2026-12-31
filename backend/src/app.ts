@@ -1,14 +1,19 @@
 import cookieParser from "cookie-parser";
 import express from "express";
 import type { ActivityRepository } from "./activity.ts";
+import { adminRoutes } from "./admin.ts";
+import type { AdminRepository } from "./admin-repository.ts";
 import { type AuthDeps, authRoutes } from "./auth.ts";
+import type { CareerRepository } from "./career-repository.ts";
 import { errorHandler, HttpError } from "./errors.ts";
+import { FIELDS, PROGRAM_FIELDS } from "./fields.ts";
 import type { MemberRepository } from "./member-repository.ts";
 import { memberRoutes } from "./member.ts";
 import type { TestRepository } from "./self-test/repository.ts";
 import { testRoutes } from "./self-test/routes.ts";
+import { viewRoutes } from "./views.ts";
 
-export function createApp(deps: AuthDeps & { members: MemberRepository; tests: TestRepository; activities: ActivityRepository; trustProxy: number }) {
+export function createApp(deps: AuthDeps & { members: MemberRepository; careers: CareerRepository; tests: TestRepository; activities: ActivityRepository; admin: AdminRepository; trustProxy: number }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", deps.trustProxy);
@@ -16,7 +21,14 @@ export function createApp(deps: AuthDeps & { members: MemberRepository; tests: T
   app.use((_req, res, next) => { res.set("cache-control", "no-store"); next(); });
 
   const auth = authRoutes(deps);
-  app.use("/api/v1", auth.router, memberRoutes(deps.members, deps.tests, deps.activities, auth.requireUser), testRoutes(deps.tests, deps.members, deps.activities));
+  app.get("/api/v1/fields", async (_req, res) => {
+    const named = (names: string[]) => names.map(name => ({ id: name, name }));
+    const careers = await deps.careers.list();
+    const of = (kind: string) => named([...new Set(careers.filter(c => c.kind === kind).map(c => c.field))].sort((a, b) => a.localeCompare(b, "ko")));
+    res.json({ fields: named(FIELDS), programFields: named(PROGRAM_FIELDS), jobFields: of("job"), majorFields: of("major") });
+  });
+  app.use("/api/v1", auth.router, memberRoutes(deps.members, deps.careers, deps.tests, deps.activities, auth.requireUser, auth.requireConsent), testRoutes(deps.tests, deps.members, deps.careers, deps.activities), viewRoutes(deps.members, deps.careers, deps.tests));
+  app.use("/api/v1/admin", adminRoutes(deps.admin, deps.careers));
 
   app.use(() => { throw new HttpError(404, "NOT_FOUND", "없는 주소예요"); });
   app.use(errorHandler);

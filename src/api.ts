@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from "react";
-import type { Catalog, Profile, Saved, TestRow } from "./types";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Career, Catalog, Profile, Program, Saved, TestRow } from "./types";
 
 const KEY = "wayo-token";
 export const getToken = () => localStorage.getItem(KEY) ?? "";
@@ -8,6 +8,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** 잘못 적은 칸 */
+    public field?: string,
   ) {
     super(message);
   }
@@ -25,9 +27,16 @@ export async function api<T = unknown>(
     if (fresh) res = await send(path, method, body, fresh);
     if (res.status === 401) signOut();
   }
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const data = (await res.json().catch(() => ({}))) as T & {
+    error?: string;
+    code?: string;
+    field?: string;
+    missing?: ConsentType[];
+  };
+  if (res.status === 403 && data.code === "CONSENT_REQUIRED")
+    set({ consent: data.missing ?? [] });
   if (!res.ok)
-    throw new ApiError(data.error ?? "잠시 뒤 다시 시도해 주세요", res.status);
+    throw new ApiError(data.error ?? "잠시 뒤 다시 시도해 주세요", res.status, data.field);
   return data;
 }
 
@@ -74,8 +83,10 @@ async function renew(old: string): Promise<string> {
 }
 let renewing: Promise<unknown> = Promise.resolve();
 
+export type ConsentType = "age_14" | "terms" | "privacy";
 export type Me = {
   profile: Profile;
+  role?: "user" | "admin";
   saved: Saved;
   tests: TestRow[];
   inProgress: boolean;
@@ -88,6 +99,8 @@ type State = {
   error: string;
   toast: string;
   exit: string;
+  /** 내용이 바뀌어 다시 동의받아야 하는 것 */
+  consent: ConsentType[];
 };
 
 let state: State = {
@@ -96,6 +109,7 @@ let state: State = {
   error: "",
   toast: "",
   exit: "/login",
+  consent: [],
 };
 const listeners = new Set<() => void>();
 const set = (next: Partial<State>) => {
@@ -124,18 +138,31 @@ export async function load() {
     ]);
     set({ data: { ...catalog, ...me } });
   } catch (e) {
-    if ((e as ApiError).status !== 401) set({ error: (e as Error).message });
+    if ((e as ApiError).status !== 401 && !state.consent.length) set({ error: (e as Error).message });
   }
 }
 
 export function signIn(token: string) {
   localStorage.setItem(KEY, token);
-  set({ token, data: null });
+  set({ token, data: null, consent: [] });
 }
 /** exit: 로그인이 풀린 뒤 보여줄 화면 */
 export function signOut(exit = "/login") {
   localStorage.removeItem(KEY);
-  set({ token: "", data: null, error: "", exit });
+  set({ token: "", data: null, error: "", exit, consent: [] });
+}
+export async function logout() {
+  try {
+    await api("/auth/logout", "POST");
+  } catch {
+    /* 이미 끊긴 로그인도 화면에서는 나간다 */
+  }
+  signOut("/");
+}
+
+export async function agreeAgain(agreed: ConsentType[]) {
+  await api("/me/consents", "PUT", { agreed });
+  set({ consent: [], data: null });
 }
 
 export async function toggleSaved(type: keyof Saved, id: string) {
@@ -175,4 +202,44 @@ export function useView(type: keyof Saved, id?: string) {
   useEffect(() => {
     if (id) track("view", type, id);
   }, [type, id]);
+}
+
+/** 목록에는 진로의 긴 내용이 없을 수 있다. 그럴 때 상세를 따로 받아 온다. */
+export function useCareer(career?: Career) {
+  const [detail, setDetail] = useState<Career>();
+  const [error, setError] = useState("");
+  const [tries, setTries] = useState(0);
+  const id = career?.id;
+  const full = !career || career.list.length > 0;
+  useEffect(() => {
+    if (full || !id) return;
+    let alive = true;
+    setError("");
+    api<Career>(`/careers/${id}`).then(
+      (c) => alive && setDetail(c),
+      (e) => alive && setError((e as Error).message),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, full, tries]);
+  const ready = full ? career : detail?.id === id ? detail : undefined;
+  return { career: ready ?? career, ready: !!ready, error, retry: () => setTries((n) => n + 1) };
+}
+
+/** 마감된 프로그램 대신 볼 만한 것. 이 기능이 없는 백엔드이거나 실패하면 빈 목록이다. */
+export function useSimilar(id: string | undefined, closed: boolean) {
+  const [found, setFound] = useState<{ id: string; list: (Program & { reason: string })[] }>();
+  useEffect(() => {
+    if (!id || !closed) return;
+    let alive = true;
+    api<{ similar?: (Program & { reason: string })[] }>(`/programs/${id}`).then(
+      (p) => alive && setFound({ id, list: p.similar ?? [] }),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, closed]);
+  return found?.id === id ? found!.list : [];
 }

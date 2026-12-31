@@ -1,5 +1,6 @@
 import type { RouteObject } from "react-router";
 import App, { NotFound, Private } from "./App";
+import { AdminHome, AdminProgram } from "./pages/Admin";
 import { Login, Profile } from "./pages/Auth";
 import { CareerDetail, CareerList } from "./pages/Careers";
 import { Compare } from "./pages/Compare";
@@ -32,6 +33,9 @@ export const routes: RouteObject[] = [
           { path: "/programs", element: <ProgramList /> },
           { path: "/programs/:id", element: <ProgramDetail /> },
           { path: "/my", element: <My /> },
+          { path: "/admin", element: <AdminHome /> },
+          { path: "/admin/programs/new", element: <AdminProgram /> },
+          { path: "/admin/programs/:id", element: <AdminProgram /> },
         ],
       },
       { path: "*", element: <NotFound /> },

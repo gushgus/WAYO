@@ -1,25 +1,30 @@
 import { type RequestHandler, Router } from "express";
 import type { ActivityRepository } from "./activity.ts";
 import type { User } from "./auth-repository.ts";
+import { type CareerRepository, toPublic } from "./career-repository.ts";
 import { envMatch } from "./env-match.ts";
 import { HttpError } from "./errors.ts";
+import { FIELDS, GRADES } from "./fields.ts";
 import type { MemberRepository, SavedType } from "./member-repository.ts";
-import { sample } from "./sample.ts";
+import { koreaToday } from "./program-select.ts";
 import { TEST_VERSION } from "./self-test/questions.ts";
 import type { TestRepository } from "./self-test/repository.ts";
 
-// 화면의 src/types.ts 와 같은 목록이다.
-const GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
-const FIELDS = ["기술", "디자인", "과학", "음악", "글과 말", "사람과 마음", "자연", "운동", "경제", "아직 모르겠어요"];
 const WORRIES = ["내가 뭘 잘하는지 모르겠어요", "관심은 있는데 어떤 직업인지 몰라요", "주변의 기대와 내 생각이 달라요", "경험해 볼 기회가 부족해요"];
 
-const koreaToday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
-
-export function memberRoutes(repo: MemberRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler) {
+export function memberRoutes(repo: MemberRepository, careers: CareerRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler, requireConsent: RequestHandler) {
   const router = Router();
   router.use(requireUser);
+
+  // 바뀐 안내에 동의하지 않아도 탈퇴는 할 수 있어야 한다. 이 아래는 모두 동의가 필요하다.
+  router.delete("/me", async (_req, res) => {
+    await repo.deleteUser(res.locals.user.id);
+    res.json({ ok: true });
+  });
+  router.use(requireConsent);
+
   const checkItem = async (type: string, id: string) => {
-    const list: { id: string }[] = type === "careers" ? sample.careers : type === "programs" ? await repo.programs() : [];
+    const list: { id: string }[] = type === "careers" ? await careers.list() : type === "programs" ? await repo.programs() : [];
     if (!list.some(x => x.id === id)) throw new HttpError(404, "NOT_FOUND", "없는 항목이에요");
     return type as SavedType;
   };
@@ -39,15 +44,19 @@ export function memberRoutes(repo: MemberRepository, tests: TestRepository, acti
     res.json({ ok: true });
   });
 
-  router.delete("/me", async (_req, res) => {
-    await repo.deleteUser(res.locals.user.id);
-    res.json({ ok: true });
+  router.get("/catalog", async (_req, res) => {
+    const [careerList, programs, countries, { tests: done }] = await Promise.all([careers.list(), repo.programs(), repo.countries(), tests.history(res.locals.user.id, TEST_VERSION)]);
+    const env = done[0]?.result.env;
+    res.json({ careers: careerList.map(toPublic), countries, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
   });
 
-  router.get("/catalog", async (_req, res) => {
-    const [programs, countries, { tests: done }] = await Promise.all([repo.programs(), repo.countries(), tests.history(res.locals.user.id, TEST_VERSION)]);
-    const env = done[0]?.result.env;
-    res.json({ ...sample, countries, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
+  // 직업·전공의 긴 내용은 목록에 넣지 않고 상세를 열 때 준다.
+  router.get("/careers/:id", async (req, res) => {
+    const career = await careers.find(req.params.id);
+    if (!career) throw new HttpError(404, "NOT_FOUND", "없는 진로예요");
+    const result = (await tests.history(res.locals.user.id, TEST_VERSION)).tests[0]?.result;
+    const mine = [...(result?.recommendations ?? []), ...(result?.surprise ?? [])].find(r => r.id === career.id);
+    res.json({ ...toPublic(career), reasons: mine?.reasons ?? [] });
   });
 
   router.put("/me/saved/:type/:id", async (req, res) => {

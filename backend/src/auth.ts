@@ -3,11 +3,10 @@ import { type CookieOptions, type RequestHandler, type Response, Router } from "
 import { rateLimit } from "express-rate-limit";
 import { jwtVerify, SignJWT } from "jose";
 import type { AuthRepository, User } from "./auth-repository.ts";
+import { CONSENTS, missingConsents } from "./consents.ts";
 import { errorBody, HttpError } from "./errors.ts";
 import type { VerifyGoogle } from "./google.ts";
 
-const CONSENT_VERSION = "2026-12-v2";
-const CONSENTS = ["age_14", "terms", "privacy"].map(type => ({ type, version: CONSENT_VERSION }));
 const ACCESS_TTL = "1h";
 const REFRESH_DAYS = 30;
 const COOKIE = "wayo_refresh";
@@ -38,6 +37,13 @@ export function authRoutes({ repo, verifyGoogle, googleClientId, jwtSecret, prod
     next();
   };
 
+  /** 바뀐 안내에 아직 동의하지 않은 회원은 동의와 탈퇴, 로그아웃만 할 수 있다. */
+  const requireConsent: RequestHandler = async (_req, res, next) => {
+    const missing = missingConsents(await repo.consents(res.locals.user.id)).map(c => c.type);
+    if (missing.length) throw new HttpError(403, "CONSENT_REQUIRED", "바뀐 안내를 확인하고 동의해 주세요", { missing });
+    next();
+  };
+
   const loginLimit = rateLimit({
     windowMs: 10 * 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false,
     message: errorBody("TOO_MANY_REQUESTS", "잠시 뒤 다시 시도해 주세요"),
@@ -58,6 +64,9 @@ export function authRoutes({ repo, verifyGoogle, googleClientId, jwtSecret, prod
       isNew = await repo.createUser(google, CONSENTS);
       user = await repo.findByGoogleSub(google.sub);
       if (!user) throw new Error("가입한 회원을 찾지 못했어요");
+    } else if (agreed === true) {
+      // 로그인 화면에서 지금 안내에 동의하고 들어왔으니 다시 묻지 않는다.
+      await repo.addConsents(user.id, missingConsents(await repo.consents(user.id)));
     }
     await startSession(res, user, isNew);
   });
@@ -78,5 +87,15 @@ export function authRoutes({ repo, verifyGoogle, googleClientId, jwtSecret, prod
     res.json({ ok: true });
   });
 
-  return { router, requireUser };
+  router.put("/me/consents", requireUser, async (req, res) => {
+    const { agreed } = req.body ?? {};
+    const missing = missingConsents(await repo.consents(res.locals.user.id));
+    if (!Array.isArray(agreed) || missing.some(c => !agreed.includes(c.type))) {
+      throw new HttpError(400, "CONSENT_REQUIRED", "필수 항목에 모두 동의해 주세요", { missing: missing.map(c => c.type) });
+    }
+    await repo.addConsents(res.locals.user.id, missing);
+    res.json({ ok: true });
+  });
+
+  return { router, requireUser, requireConsent };
 }
