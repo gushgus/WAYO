@@ -1,0 +1,75 @@
+import { type RequestHandler, Router } from "express";
+import type { ActivityRepository } from "./activity.ts";
+import type { User } from "./auth-repository.ts";
+import { envMatch } from "./env-match.ts";
+import { HttpError } from "./errors.ts";
+import type { MemberRepository, SavedType } from "./member-repository.ts";
+import { sample } from "./sample.ts";
+import { TEST_VERSION } from "./self-test/questions.ts";
+import type { TestRepository } from "./self-test/repository.ts";
+
+// 화면의 src/types.ts 와 같은 목록이다.
+const GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
+const FIELDS = ["기술", "디자인", "과학", "음악", "글과 말", "사람과 마음", "자연", "운동", "경제", "아직 모르겠어요"];
+const WORRIES = ["내가 뭘 잘하는지 모르겠어요", "관심은 있는데 어떤 직업인지 몰라요", "주변의 기대와 내 생각이 달라요", "경험해 볼 기회가 부족해요"];
+
+const koreaToday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+
+export function memberRoutes(repo: MemberRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler) {
+  const router = Router();
+  router.use(requireUser);
+  const checkItem = async (type: string, id: string) => {
+    const list: { id: string }[] = type === "careers" ? sample.careers : type === "programs" ? await repo.programs() : [];
+    if (!list.some(x => x.id === id)) throw new HttpError(404, "NOT_FOUND", "없는 항목이에요");
+    return type as SavedType;
+  };
+
+  router.get("/me", async (_req, res) => {
+    const user = res.locals.user as User;
+    const [profile, saved, history, recent] = await Promise.all([repo.profile(user.id), repo.saved(user.id), tests.history(user.id, TEST_VERSION), activities.recent(user.id)]);
+    res.json({ ...user, profile: { id: user.id, name: user.name, ...profile }, saved, ...history, recent });
+  });
+
+  router.put("/me/profile", async (req, res) => {
+    const { grade, fields = [], worry = "" } = req.body ?? {};
+    if (!GRADES.includes(grade)) throw new HttpError(400, "INVALID_GRADE", "학년을 골라 주세요");
+    if (!Array.isArray(fields) || fields.some(f => !FIELDS.includes(f))) throw new HttpError(400, "INVALID_FIELDS", "관심 분야를 다시 골라 주세요");
+    if (worry !== "" && !WORRIES.includes(worry)) throw new HttpError(400, "INVALID_WORRY", "고민을 다시 골라 주세요");
+    await repo.saveProfile(res.locals.user.id, { grade, fields: [...new Set<string>(fields)], worry });
+    res.json({ ok: true });
+  });
+
+  router.delete("/me", async (_req, res) => {
+    await repo.deleteUser(res.locals.user.id);
+    res.json({ ok: true });
+  });
+
+  router.get("/catalog", async (_req, res) => {
+    const [programs, countries, { tests: done }] = await Promise.all([repo.programs(), repo.countries(), tests.history(res.locals.user.id, TEST_VERSION)]);
+    const env = done[0]?.result.env;
+    res.json({ ...sample, countries, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
+  });
+
+  router.put("/me/saved/:type/:id", async (req, res) => {
+    const { id } = req.params, type = await checkItem(req.params.type, id);
+    await repo.save(res.locals.user.id, type, id);
+    await activities.log(res.locals.user.id, "save", type, id);
+    res.json({ ok: true });
+  });
+  router.delete("/me/saved/:type/:id", async (req, res) => {
+    const { id } = req.params, type = await checkItem(req.params.type, id);
+    await repo.unsave(res.locals.user.id, type, id);
+    await activities.log(res.locals.user.id, "unsave", type, id);
+    res.json({ ok: true });
+  });
+
+  // 화면만 아는 행동(상세 보기, 신청 페이지 열기)을 받는다. 저장과 테스트는 서버가 직접 남긴다.
+  router.post("/me/activities", async (req, res) => {
+    const { action, type, id } = req.body ?? {};
+    if (action !== "view" && action !== "apply_click") throw new HttpError(400, "INVALID_ACTION", "남길 수 없는 활동이에요");
+    await activities.log(res.locals.user.id, action, await checkItem(type, id), id);
+    res.json({ ok: true });
+  });
+
+  return router;
+}

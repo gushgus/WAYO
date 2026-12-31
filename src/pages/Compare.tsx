@@ -8,6 +8,8 @@ import { Back, H2, Screen, Sheet } from "../ui";
 
 const KEY = "wayo-countries";
 const ROWS = ["교육 방식", "학습 환경", "대표 분야", "언어", "1년 학비", "생활비", "지원 조건", "기간", "학기 시작", "비자", "장학금"];
+/** 일부 자료에만 있어서, 값이 있을 때만 보이는 항목 */
+const EXTRA_ROWS = ["국내 학력 인정"];
 const DAAD = "https://www.daad-korea.org/ko/study-and-research-in-germany/studying-in-germany/planning/undergraduate/";
 const CHECKED_AT = "2026.12.29";
 
@@ -80,7 +82,7 @@ export function Compare() {
               {chosen.length < 2 && <th scope="col" className="bg-sun p-3"><span className="sr-only">아직 고르지 않은 나라</span></th>}
             </tr>
           </thead>
-          {ROWS.map((row, i) => (
+          {[...ROWS, ...EXTRA_ROWS.filter(r => countries.some(c => c.info[r]))].map((row, i) => (
             <tbody key={row}>
               <tr><th colSpan={2} scope="rowgroup" className="jua bg-sky px-3 py-1 text-left text-xs font-normal">{row}</th></tr>
               <tr>

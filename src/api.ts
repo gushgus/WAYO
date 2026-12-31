@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Catalog, Profile, Saved, TestRow } from "./types";
 
 const KEY = "wayo-token";
@@ -18,12 +18,25 @@ export async function api<T = unknown>(
   method = "GET",
   body?: unknown,
 ): Promise<T> {
-  let res: Response;
+  const token = getToken();
+  let res = await send(path, method, body, token);
+  if (res.status === 401 && token && !path.startsWith("/auth/")) {
+    const fresh = await renew(token);
+    if (fresh) res = await send(path, method, body, fresh);
+    if (res.status === 401) signOut();
+  }
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok)
+    throw new ApiError(data.error ?? "잠시 뒤 다시 시도해 주세요", res.status);
+  return data;
+}
+
+async function send(path: string, method: string, body: unknown, token: string) {
   try {
-    res = await fetch(`/api/v1${path}`, {
+    return await fetch(`/api/v1${path}`, {
       method,
       headers: {
-        ...(getToken() && { authorization: `Bearer ${getToken()}` }),
+        ...(token && { authorization: `Bearer ${token}` }),
         ...(body !== undefined && { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -31,18 +44,43 @@ export async function api<T = unknown>(
   } catch {
     throw new ApiError("인터넷 연결을 확인하고 다시 시도해 주세요", 0);
   }
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (res.status === 401 && state.token) signOut();
-  if (!res.ok)
-    throw new ApiError(data.error ?? "잠시 뒤 다시 시도해 주세요", res.status);
-  return data;
 }
+
+/**
+ * 1시간이 지난 토큰을 새것으로 바꾼다. 로그인이 완전히 끝났으면 "" 를 준다.
+ * 연장용 쿠키는 한 번만 쓸 수 있어서, 여러 요청이나 탭이 겹쳐도 차례로 들어와 먼저 받은 토큰을 함께 쓴다.
+ */
+async function renew(old: string): Promise<string> {
+  const run = async () => {
+    if (getToken() !== old) return getToken();
+    const res = await send("/auth/refresh", "POST", undefined, "");
+    // 잠깐의 서버 오류로 로그아웃시키지 않는다. 404 는 연장 기능이 없는 백엔드다.
+    if (!res.ok && res.status !== 401 && res.status !== 404)
+      throw new ApiError("잠시 뒤 다시 시도해 주세요", res.status);
+    const { token = "" } = res.ok ? ((await res.json()) as { token?: string }) : {};
+    // 기다리는 사이 로그아웃했으면 되살리지 않는다.
+    if (getToken() !== old) return getToken();
+    if (token) {
+      localStorage.setItem(KEY, token);
+      set({ token });
+    }
+    return token;
+  };
+  // 잠금은 https 와 localhost 에서만 된다. 없으면 이 탭 안에서만 차례를 지킨다.
+  if (navigator.locks) return navigator.locks.request("wayo-renew", run);
+  const turn = renewing.then(run, run);
+  renewing = turn.catch(() => {});
+  return turn;
+}
+let renewing: Promise<unknown> = Promise.resolve();
 
 export type Me = {
   profile: Profile;
   saved: Saved;
   tests: TestRow[];
   inProgress: boolean;
+  /** 최근에 본 것. 활동 기록이 없는 백엔드에서는 오지 않는다. */
+  recent?: { type: keyof Saved; id: string }[];
 };
 type State = {
   token: string;
@@ -121,4 +159,20 @@ export async function toggleSaved(type: keyof Saved, id: string) {
     apply(on);
     toast((e as Error).message);
   }
+}
+
+/** 활동 기록은 실패해도 화면을 막지 않는다. */
+export function track(action: "view" | "apply_click", type: keyof Saved, id: string) {
+  const data = state.data;
+  if (!data?.recent) return;
+  if (action === "view") {
+    const rest = data.recent.filter((x) => x.type !== type || x.id !== id);
+    set({ data: { ...data, recent: [{ type, id }, ...rest].slice(0, 5) } });
+  }
+  api("/me/activities", "POST", { action, type, id }).catch(() => {});
+}
+export function useView(type: keyof Saved, id?: string) {
+  useEffect(() => {
+    if (id) track("view", type, id);
+  }, [type, id]);
 }

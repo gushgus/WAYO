@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from "react-router";
-import { useStore } from "../api";
+import { useStore, useView } from "../api";
 import { Cloud, Friend, IconArt } from "../art";
 import type { Career } from "../types";
 import { Back, H2, Notice, ProgramCard, Row, Save, Screen, Win } from "../ui";
@@ -76,6 +76,7 @@ export function CareerDetail() {
   const { id } = useParams();
   const { careers, programs, tests } = useStore().data!;
   const c = careers.find(x => x.id === id);
+  useView("careers", c?.id);
   if (!c) return <Screen tab="/careers"><Back /><Notice title="없는 진로예요"><Link to="/careers" className="btn btn-yellow">진로 목록으로</Link></Notice></Screen>;
   const result = tests[0]?.result;
   const match = result && [...result.recommendations, ...result.surprise].find(r => r.id === c.id);

@@ -20,6 +20,8 @@ WAYO: 중·고등학생용 진로 탐색 서비스. 휴대폰 웹 중심이고, 
 
 로그인: GOOGLE_CLIENT_ID 값이 없으면 체험 계정, 있으면 구글 로그인만 열린다(구글 로그인은 실제 키로 확인한 적 없음).
 
+백엔드: `backend/` 는 MySQL·Express 로 새로 만드는 중(설계 초안 기준, 로그인은 사용자 결정으로 구글). 가입·로그인, 기본 정보, 진로·프로그램 목록, 저장, 테스트와 추천, 학습 환경 태그 맞춤 정렬, 활동 기록, 탈퇴까지 됐다. 학습 환경 태그는 팀장 표 구조(program_links.sql)에 두 사람이 정한 태그를 합쳤고 이유는 program_env_basis 에 있다. 나라 비교는 country_education_comparison 표에서 읽는다. 데이터는 팀원끼리 구역을 나눠 만든 것이라 어느 쪽도 지우지 않는다. 프로그램은 실제 공고 20건, 직업·전공·과정은 예시다. 게시된 화면은 아직 `worker/` 를 쓴다. 팀원의 schema.sql 을 기다리는 중이라 `backend/dev/` 의 표는 임시다.
+
 feat/careernet-import 브랜치: 커리어넷 직업·전공을 MySQL 에 저장하는 scripts/careernet (npm run careernet). 앱 화면과 회원 정보는 아직 MySQL 을 쓰지 않는다. 특성 값은 팀 검토 전 초안.
 
 연결표: schema.mysql.sql(traits, career_traits.weight), program_links.sql(프로그램 youth_opportunities P001~P020 연결, 프로그램 데이터는 팀원 것). 직업·학습 환경 연결은 초안.
