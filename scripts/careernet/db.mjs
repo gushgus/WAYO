@@ -19,6 +19,9 @@ export async function createTables(db) {
   const schema = await readFile(new URL("./schema.mysql.sql", import.meta.url), "utf8");
   for (const statement of schema.replace(/--.*$/gm, "").split(";"))
     if (statement.trim()) await db.query(statement);
+  // 가중치 칸이 없던 때 만든 표에는 칸만 더한다.
+  const [columns] = await db.query("SHOW COLUMNS FROM career_traits LIKE 'weight'");
+  if (!columns.length) await db.query("ALTER TABLE career_traits ADD COLUMN weight TINYINT NOT NULL DEFAULT 2");
 }
 
 /** 전부 저장되거나 하나도 저장되지 않는다. */
@@ -48,7 +51,7 @@ export async function save(db, { rows, pairs, today }) {
       await db.execute("DELETE FROM career_traits WHERE career_id = ?", [id]);
       await db.execute(`DELETE FROM career_relations WHERE ${r.type === "job" ? "job_id" : "major_id"} = ?`, [id]);
       for (const t of r.traits)
-        await db.execute("INSERT INTO career_traits (career_id, trait_type, trait, reason) VALUES (?, ?, ?, ?)", [id, t.type, t.trait, t.reason]);
+        await db.execute("INSERT INTO career_traits (career_id, trait_type, trait, reason, weight) VALUES (?, ?, ?, ?, ?)", [id, t.type, t.trait, t.reason, t.weight]);
     }
     for (const [job, major] of pairs)
       await db.execute("INSERT IGNORE INTO career_relations (job_id, major_id) VALUES (?, ?)", [ids.get(job), ids.get(major)]);

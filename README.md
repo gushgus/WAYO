@@ -12,3 +12,11 @@
 표(`scripts/careernet/schema.mysql.sql`)는 없으면 만듭니다. 다시 실행하면 직업·전공은 갱신되고, 가져온 항목의 관심·강점 값과 직업-전공 연결은 덮어씁니다.
 관심·강점 값(`scripts/careernet/traits.mjs`)은 커리어넷 자료가 아닌 초안이라 검토가 필요합니다.
 앱 화면은 아직 이 데이터를 읽지 않습니다.
+
+### 연결표
+
+- `scripts/careernet/schema.mysql.sql`: 직업·전공 표와 흥미·강점 연결. `npm run careernet` 이 함께 만듭니다.
+- `scripts/careernet/program_links.sql`: 프로그램(`youth_opportunities`)을 흥미 영역, 직업·전공, 학습 환경에 연결합니다. 가져오기와 프로그램 데이터 입력 뒤 같은 데이터베이스에서 실행합니다.
+- `scripts/careernet/recommend.example.sql`: 추천 조회 예시.
+
+직업·전공 및 학습 환경 연결 값은 팀 검토 전 초안입니다.
