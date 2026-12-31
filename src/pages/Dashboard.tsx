@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useGet, useStore } from "../api";
 import { Folder, Friend, IconArt } from "../art";
 import type { Program } from "../types";
-import { H2, Loading, ProgramCard, Save, Screen, Win } from "../ui";
+import { H2, Loading, ProgramCard, Row, Save, Screen, Win } from "../ui";
 
 export default function Dashboard() {
   const { careers, programs, tests, inProgress, saved } = useStore().data!;
@@ -27,6 +27,8 @@ export default function Dashboard() {
           <Link to={next.to} className="btn btn-yellow">{next.button}</Link>
         </div>
       </Win>
+
+      <Row to="/compare" icon="plane" title="나라별 교육 비교" sub="한국 · 미국 · 독일의 배우는 환경 견주기" />
 
       {result && (
         <>
