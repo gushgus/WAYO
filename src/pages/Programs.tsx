@@ -37,7 +37,7 @@ export function ProgramList() {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, preventScrollReset: true });
   };
   const value = (k: Key) => params.get(k) ?? "";
   const canMatch = programs.some(p => p.match);
@@ -55,7 +55,7 @@ export function ProgramList() {
       || (byMatch ? Number(b.grades.includes(profile.grade)) - Number(a.grades.includes(profile.grade)) || (b.match?.score ?? 0) - (a.match?.score ?? 0) : 0)
       || a.applyTo.localeCompare(b.applyTo));
   const filtering = [...params.keys()].some(k => k !== "sort");
-  const clear = () => setParams(params.has("sort") ? { sort: params.get("sort")! } : {}, { replace: true });
+  const clear = () => setParams(params.has("sort") ? { sort: params.get("sort")! } : {}, { replace: true, preventScrollReset: true });
 
   return (
     <Screen tab="/programs">
