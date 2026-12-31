@@ -4,12 +4,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { parseEnv } from "node:util";
-import mysql, { type RowDataPacket } from "mysql2/promise";
-import { countCareers, importCareers, moveFromSamples } from "./careers.ts";
+import mysql from "mysql2/promise";
+import { prepareTables } from "./tables.ts";
 
 const envFile = new URL("../.env", import.meta.url);
-const file = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-let text = existsSync(envFile) ? readFileSync(envFile, "utf8").replace(/^\uFEFF/, "") : file("../.env.example");
+let text = readFileSync(existsSync(envFile) ? envFile : new URL("../.env.example", import.meta.url), "utf8").replace(/^\uFEFF/, "");
 const env = parseEnv(text);
 const put = (name: string, value: string) => {
   const line = new RegExp(`^${name}=.*$`, "m");
@@ -29,7 +28,6 @@ async function ask(question: string, secret = false) {
 }
 
 async function main() {
-  let careersFailed = false;
   let clientId = env.GOOGLE_CLIENT_ID ?? "";
   while (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
     clientId = await ask("구글 클라이언트 ID (.apps.googleusercontent.com 으로 끝나요): ");
@@ -37,6 +35,7 @@ async function main() {
   const rootPassword = await ask("MySQL root 비밀번호 (입력해도 화면에 안 보여요): ", true);
 
   const port = Number(env.DB_PORT || 3306);
+  let careersFailed = false;
   const db = mysql.createPool({
     host: "127.0.0.1", port, user: "root", password: rootPassword, connectionLimit: 1,
     charset: "utf8mb4", multipleStatements: true, allowPublicKeyRetrieval: true,
@@ -48,38 +47,8 @@ async function main() {
     await db.query("ALTER USER 'wayo'@'localhost' IDENTIFIED BY ?", [password]);
     await db.query("GRANT ALL PRIVILEGES ON wayo.* TO 'wayo'@'localhost'");
     await db.query("USE wayo");
-    await db.query(file("tables.temp.sql"));
-    // 처음 버전으로 설치한 컴퓨터에는 고민 칸이 없다.
-    const [worry] = await db.query<RowDataPacket[]>("SHOW COLUMNS FROM user_profiles LIKE 'worry'");
-    if (!worry.length) await db.query("ALTER TABLE user_profiles ADD COLUMN worry VARCHAR(60) NOT NULL DEFAULT ''");
-    // 잠깐 쓰던 옛 태그 표. 회원 자료가 아니라 아래에서 새 구조로 다시 채운다.
-    const [oldTags] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE 'program_env_tags'");
-    if (oldTags.length && (await db.query<RowDataPacket[]>("SHOW COLUMNS FROM program_env_tags LIKE 'social'"))[0].length) await db.query("DROP TABLE program_env_tags");
-    for (const table of ["youth_opportunities", "country_education_comparison"]) {
-      const [found] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE ?", [table]);
-      if (!found.length) await db.query(file(`../../db/mysql/${table}_mysql.sql`));
-    }
-    await db.query(file("../../scripts/careernet/schema.mysql.sql"));
-    if (!await countCareers(db)) {
-      const key = await ask("커리어넷 인증키 (입력해도 화면에 안 보여요. 없으면 그냥 Enter): ", true);
-      // 자료를 못 받아도 나머지 설치는 끝낸다. 화면에는 예시 직업·전공이 나온다.
-      if (key) try {
-        console.log("커리어넷에서 직업과 전공을 받아요. 2~5분 걸려요.");
-        importCareers(key, { host: "127.0.0.1", port, user: "wayo", password, database: "wayo" });
-      } catch {
-        careersFailed = true;
-      }
-    }
-    await db.query(file("../../db/mysql/program_details_mysql.sql"));
-    const LINKS = ["program_careers", "program_env_tags", "program_traits"];
-    const EDITED = "program_id IN (SELECT program_id FROM program_details WHERE edited_at IS NOT NULL)";
-    // 아래 팀 SQL 은 빠진 연결을 다시 채운다. 관리자가 고친 프로그램은 고친 그대로 두려고 따로 두었다가 되돌린다.
-    const [editedRows] = await db.query<RowDataPacket[]>("SELECT program_id FROM program_details WHERE edited_at IS NOT NULL LIMIT 1");
-    if (editedRows.length) for (const t of LINKS) await db.query(`CREATE TEMPORARY TABLE keep_${t} AS SELECT * FROM ${t} WHERE ${EDITED}`);
-    await db.query(file("../../scripts/careernet/program_links.sql"));
-    if (await countCareers(db)) await moveFromSamples(db);
-    await db.query(file("../../db/mysql/program_env_tags_mysql.sql"));
-    if (editedRows.length) for (const t of LINKS) await db.query(`DELETE FROM ${t} WHERE ${EDITED}; INSERT INTO ${t} SELECT * FROM keep_${t}`);
+    careersFailed = await prepareTables(db, { host: "127.0.0.1", port, user: "wayo", password, database: "wayo" },
+      () => ask("커리어넷 인증키 (입력해도 화면에 안 보여요. 없으면 그냥 Enter): ", true));
 
     put("GOOGLE_CLIENT_ID", clientId);
     if ((env.JWT_SECRET ?? "").length < 32) put("JWT_SECRET", randomBytes(48).toString("base64url"));
