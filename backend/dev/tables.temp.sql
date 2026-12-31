@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS user_fields (
 
 CREATE TABLE IF NOT EXISTS saved_items (
   user_id BIGINT UNSIGNED NOT NULL,
-  type ENUM('careers', 'courses', 'programs') NOT NULL,
+  type ENUM('careers', 'programs') NOT NULL,
   item_id VARCHAR(40) NOT NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (user_id, type, item_id),
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,
   action ENUM('view', 'apply_click', 'save', 'unsave', 'test_start', 'test_complete') NOT NULL,
-  target_type ENUM('careers', 'courses', 'programs', 'test') NOT NULL,
+  target_type ENUM('careers', 'programs', 'test') NOT NULL,
   target_id VARCHAR(40) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_activity_logs_user (user_id, action, id),

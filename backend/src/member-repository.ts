@@ -1,8 +1,9 @@
 // 기본 정보, 저장 목록, 프로그램의 SQL. 팀 schema.sql 의 표나 칸 이름이 다르면 여기만 고친다.
 import type { Pool, RowDataPacket } from "mysql2/promise";
+import { toCountry } from "./countries.ts";
 import { toProgram } from "./programs.ts";
 
-export type SavedType = "careers" | "courses" | "programs";
+export type SavedType = "careers" | "programs";
 export type ProfileInput = { grade: string; fields: string[]; worry: string };
 
 export function memberRepository(db: Pool) {
@@ -37,8 +38,8 @@ export function memberRepository(db: Pool) {
     },
 
     async saved(userId: number) {
-      const saved: Record<SavedType, string[]> = { careers: [], courses: [], programs: [] };
-      const [rows] = await db.execute<RowDataPacket[]>("SELECT type, item_id FROM saved_items WHERE user_id = ? ORDER BY created_at DESC", [userId]);
+      const saved: Record<SavedType, string[]> = { careers: [], programs: [] };
+      const [rows] = await db.execute<RowDataPacket[]>("SELECT type, item_id FROM saved_items WHERE user_id = ? AND type IN ('careers', 'programs') ORDER BY created_at DESC", [userId]);
       for (const r of rows) saved[r.type as SavedType].push(r.item_id);
       return saved;
     },
@@ -55,8 +56,13 @@ export function memberRepository(db: Pool) {
     },
 
     async programs() {
-      const [rows] = await db.query<RowDataPacket[]>({ sql: "SELECT o.*, t.social, t.study, t.guidance, t.focus FROM youth_opportunities o LEFT JOIN program_env_tags t ON t.program_id = o.id ORDER BY o.application_deadline, o.id", dateStrings: true });
+      const [rows] = await db.query<RowDataPacket[]>({ sql: "SELECT o.*, (SELECT GROUP_CONCAT(t.tag) FROM program_env_tags t WHERE t.program_id = o.id) AS env_tags FROM youth_opportunities o ORDER BY o.application_deadline, o.id", dateStrings: true });
       return rows.map(toProgram);
+    },
+
+    async countries() {
+      const [rows] = await db.query<RowDataPacket[]>("SELECT * FROM country_education_comparison ORDER BY FIELD(country_code, 'KR', 'US', 'DE'), country_code");
+      return rows.map(toCountry);
     },
   };
 }

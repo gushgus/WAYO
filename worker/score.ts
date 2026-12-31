@@ -132,7 +132,6 @@ export function buildResult(questions: Question[], careers: Career[], answers: A
   return {
     headline, summary, interest, strength, overlap, values, expectation, env, keywords, answers: byArea,
     fields: interest.top.flatMap(id => INTERESTS.find(x => x.id === id)!.fields),
-    together: Math.round(((envScore[0] + 4) / 8) * 100), practice: Math.round(((envScore[1] + 4) / 8) * 100),
     explore: state, retake: seconds < 180 || same36,
     ...recommend(careers, TRAITS, scores, interest.top, fields),
   };

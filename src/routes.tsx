@@ -2,7 +2,7 @@ import type { RouteObject } from "react-router";
 import App, { NotFound, Private } from "./App";
 import { Login, Profile } from "./pages/Auth";
 import { CareerDetail, CareerList } from "./pages/Careers";
-import { Compare, CourseDetail } from "./pages/Compare";
+import { Compare } from "./pages/Compare";
 import Dashboard from "./pages/Dashboard";
 import Home from "./pages/Home";
 import My from "./pages/My";
@@ -29,7 +29,6 @@ export const routes: RouteObject[] = [
           { path: "/careers", element: <CareerList /> },
           { path: "/careers/:id", element: <CareerDetail /> },
           { path: "/compare", element: <Compare /> },
-          { path: "/courses/:id", element: <CourseDetail /> },
           { path: "/programs", element: <ProgramList /> },
           { path: "/programs/:id", element: <ProgramDetail /> },
           { path: "/my", element: <My /> },

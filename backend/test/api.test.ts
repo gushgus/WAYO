@@ -20,8 +20,9 @@ before(async () => {
   const setup = await mysql.createConnection({ ...conn, multipleStatements: true });
   await setup.query(`CREATE DATABASE ${name}; USE ${name};`);
   await setup.query(await readFile(new URL("../dev/tables.temp.sql", import.meta.url), "utf8"));
-  await setup.query(await readFile(new URL("../../db/mysql/youth_opportunities_mysql.sql", import.meta.url), "utf8"));
-  await setup.query(await readFile(new URL("../../db/mysql/program_env_tags_mysql.sql", import.meta.url), "utf8"));
+  for (const path of ["db/mysql/youth_opportunities_mysql.sql", "db/mysql/country_education_comparison_mysql.sql", "scripts/careernet/schema.mysql.sql", "scripts/careernet/program_links.sql", "db/mysql/program_env_tags_mysql.sql"]) {
+    await setup.query(await readFile(new URL(`../../${path}`, import.meta.url), "utf8"));
+  }
   await setup.end();
   db = mysql.createPool({ ...conn, database: name, charset: "utf8mb4" });
   const app = createApp({
@@ -137,7 +138,7 @@ test("목록에 공고 20건이 화면 모양으로 나온다", async () => {
   assert.equal((await call("GET", "/catalog")).status, 401);
   const { body } = await signup("catalog");
   const c = (await call("GET", "/catalog", undefined, { authorization: `Bearer ${body.token}` })).body;
-  assert.deepEqual([c.careers.length, c.courses.length, c.programs.length], [19, 5, 20]);
+  assert.deepEqual([c.careers.length, c.countries.length, c.programs.length], [19, 3, 20]);
   const p = (id: string) => c.programs.find((x: { id: string }) => x.id === id);
   assert.deepEqual([p("P003").applyFrom, p("P003").applyTo, p("P003").costWon, p("P003").target], ["2026-12-14", "2027-01-24", 90000, "중학생"]);
   assert.equal(p("P009").applyFrom, "");
@@ -154,10 +155,10 @@ test("저장은 내 것만 바뀌고, 탈퇴하면 기록이 모두 지워진다
   for (const path of ["/me/saved/programs/P001", "/me/saved/programs/P001", "/me/saved/careers/sw-dev"]) assert.equal((await call("PUT", path, undefined, mine)).status, 200);
   assert.equal((await call("PUT", "/me/saved/programs/P999", undefined, mine)).status, 404);
   assert.equal((await call("PUT", "/me/saved/constructor/x", undefined, mine)).status, 404);
-  assert.deepEqual(await saved(mine), { careers: ["sw-dev"], courses: [], programs: ["P001"] });
+  assert.deepEqual(await saved(mine), { careers: ["sw-dev"], programs: ["P001"] });
   await call("DELETE", "/me/saved/programs/P001", undefined, other);
   await call("DELETE", "/me/saved/careers/sw-dev", undefined, mine);
-  assert.deepEqual(await saved(mine), { careers: [], courses: [], programs: ["P001"] });
+  assert.deepEqual(await saved(mine), { careers: [], programs: ["P001"] });
 
   assert.equal((await call("DELETE", "/me", undefined, mine)).status, 200);
   assert.equal((await call("GET", "/me", undefined, mine)).status, 401);
@@ -242,6 +243,19 @@ test("여러 항목을 한꺼번에 저장해도 모두 성공한다", async () 
   assert.ok(all.every(r => r.status === 200));
 });
 
-test("공고 20건에 학습 환경 태그가 모두 있다", async () => {
-  assert.equal(await count("program_env_tags"), 20);
+test("학습 환경 태그: 팀장 태그와 우리 태그가 모두 들어 있고 서로 반대되지 않는다", async () => {
+  const [rows] = await db.query<RowDataPacket[]>("SELECT program_id, tag FROM program_env_tags");
+  const has = (id: string, tag: string) => rows.some(r => r.program_id === id && r.tag === tag);
+  assert.equal(new Set(rows.map(r => r.program_id)).size, 20);
+  assert.ok(has("P018", "깊게") && has("P019", "깊게"), "팀장 태그");
+  assert.ok(has("P011", "함께") && has("P011", "개념"), "우리 태그");
+  assert.equal(await count("program_env_basis"), 20);
+  assert.ok(await count("program_traits") >= 20);
+});
+
+test("나라 비교: 세 나라의 모든 칸이 채워져 있다", async () => {
+  const c = (await call("GET", "/catalog", undefined, await bearer("country"))).body.countries;
+  assert.deepEqual(c.map((x: { code: string }) => x.code), ["kr", "us", "de"]);
+  for (const x of c) assert.equal(Object.values(x.info).filter(Boolean).length, 12);
+  assert.deepEqual([c[0].tags, c[2].tags], [["이론", "안내"], ["실습", "자율", "깊게"]]);
 });

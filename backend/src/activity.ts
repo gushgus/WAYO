@@ -17,7 +17,7 @@ export function activityRepository(db: Pool) {
     /** 최근에 본 서로 다른 항목 5개 */
     async recent(userId: number) {
       const [rows] = await db.execute<RowDataPacket[]>(
-        "SELECT target_type AS type, target_id AS id FROM activity_logs WHERE user_id = ? AND action = 'view' GROUP BY target_type, target_id ORDER BY MAX(id) DESC LIMIT 5", [userId]);
+        "SELECT target_type AS type, target_id AS id FROM activity_logs WHERE user_id = ? AND action = 'view' AND target_type IN ('careers', 'programs') GROUP BY target_type, target_id ORDER BY MAX(id) DESC LIMIT 5", [userId]);
       return rows.map(r => ({ type: r.type as SavedType, id: r.id as string }));
     },
   };

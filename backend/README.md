@@ -25,8 +25,8 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 | `GET /me` | 계정, 기본 정보(`profile`), 저장 목록, 끝낸 테스트 결과(`tests`), 하던 테스트가 있는지(`inProgress`), 최근에 본 것 5개(`recent`) |
 | `PUT /me/profile` | `{ grade, fields, worry }` 저장 |
 | `DELETE /me` | 탈퇴. 회원의 모든 기록을 지운다 |
-| `GET /catalog` | 직업·전공·교육 과정(지어낸 예시, `data/sample-catalog.json`), 프로그램(`youth_opportunities` 표의 공고), 한국 날짜 |
-| `PUT`, `DELETE /me/saved/:type/:id` | 저장과 취소. `type` 은 `careers`, `courses`, `programs` |
+| `GET /catalog` | 직업·전공(지어낸 예시, `data/sample-catalog.json`), 나라별 교육(`country_education_comparison` 표), 프로그램(`youth_opportunities` 표의 공고), 한국 날짜 |
+| `PUT`, `DELETE /me/saved/:type/:id` | 저장과 취소. `type` 은 `careers`, `programs` |
 | `POST /me/activities` | `{ action, type, id }`. `action` 은 `view`(상세 보기), `apply_click`(신청 페이지 열기). 저장·취소, 테스트 시작·완료는 서버가 직접 남긴다 |
 | `GET /tests/current` | 문항 수와 걸리는 시간 |
 | `POST /test-sessions` | 하던 테스트를 이어서 주거나 새로 시작한다. 문항과 지금까지의 답이 온다 |
@@ -34,6 +34,8 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 | `POST /test-sessions/:id/complete` | 채점하고 결과를 보관한다. 다시 불러도 처음 결과가 그대로다 |
 
 문항과 채점(`src/self-test/questions.ts`, `score.ts`)은 `worker/` 의 것을 옮겨 왔다. `worker/` 를 없애기 전에 고치면 두 곳을 함께 고친다.
+
+`npm run setup` 은 팀 SQL 을 모두 넣는다: `db/mysql/`(공고, 나라 비교, 태그와 이유), `scripts/careernet/`(진로 표와 연결표). 커리어넷 직업·전공은 `npm run careernet`(인증키 필요)으로 받은 뒤 setup 을 한 번 더 실행하면 프로그램과 연결된다. 아직 `/catalog` 의 진로는 이 표를 쓰지 않는다.
 
 학습 환경 태그(`program_env_tags`)는 공고에 적힌 값이 아니라 공고를 읽고 정한 초안이다. `/catalog` 의 `match` 는 최근 테스트의 학습 환경 결과와 태그를 비교한 값이다. 결과가 뚜렷한 기준만 써서 같은 쪽이면 더하고 반대쪽이면 뺀다(`src/env-match.ts`). 점수는 순서를 정하는 데만 쓰고 화면에는 숫자로 보이지 않는다.
 

@@ -34,29 +34,14 @@ export type Career = {
   similar: string[];
 };
 
-export type Course = {
-  id: string;
-  majorId: string;
+/** 나라별 교육 환경. info 에 없는 항목은 화면에서 "확인 필요"로 보인다. */
+export type Country = {
+  code: "kr" | "us" | "de";
   name: string;
-  school: string;
-  country: string;
-  icon: Icon;
-  years: string;
-  style: string;
+  summary: string;
   tags: string[];
-  together: number;
-  practice: number;
-  language: string;
-  tuition: string;
-  tuitionWon: number | null;
-  living: string;
-  requirement: string;
-  period: string;
-  dorm: string;
-  learn: string[];
-  checkedAt: string;
+  info: Record<string, string>;
 };
-
 export type Program = {
   id: string;
   name: string;
@@ -108,8 +93,6 @@ export type Result = {
     text: string;
     place: string;
   }[];
-  together: number;
-  practice: number;
   explore: {
     curiosity: number;
     action: number;
@@ -134,12 +117,11 @@ export type Profile = {
 export type TestRow = { id: number; completed_at: string; result: Result };
 export type Saved = {
   careers: string[];
-  courses: string[];
   programs: string[];
 };
 export type Catalog = {
   careers: Career[];
-  courses: Course[];
+  countries: Country[];
   programs: Program[];
   today: string;
 };

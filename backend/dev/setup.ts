@@ -50,8 +50,15 @@ async function main() {
     // 처음 버전으로 설치한 컴퓨터에는 고민 칸이 없다.
     const [worry] = await db.query<RowDataPacket[]>("SHOW COLUMNS FROM user_profiles LIKE 'worry'");
     if (!worry.length) await db.query("ALTER TABLE user_profiles ADD COLUMN worry VARCHAR(60) NOT NULL DEFAULT ''");
-    const [programs] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE 'youth_opportunities'");
-    if (!programs.length) await db.query(file("../../db/mysql/youth_opportunities_mysql.sql"));
+    // 잠깐 쓰던 옛 태그 표. 회원 자료가 아니라 아래에서 새 구조로 다시 채운다.
+    const [oldTags] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE 'program_env_tags'");
+    if (oldTags.length && (await db.query<RowDataPacket[]>("SHOW COLUMNS FROM program_env_tags LIKE 'social'"))[0].length) await db.query("DROP TABLE program_env_tags");
+    for (const table of ["youth_opportunities", "country_education_comparison"]) {
+      const [found] = await db.query<RowDataPacket[]>("SHOW TABLES LIKE ?", [table]);
+      if (!found.length) await db.query(file(`../../db/mysql/${table}_mysql.sql`));
+    }
+    await db.query(file("../../scripts/careernet/schema.mysql.sql"));
+    await db.query(file("../../scripts/careernet/program_links.sql"));
     await db.query(file("../../db/mysql/program_env_tags_mysql.sql"));
 
     put("GOOGLE_CLIENT_ID", clientId);

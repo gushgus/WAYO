@@ -118,7 +118,7 @@ export function CareerDetail() {
         <>
           <H2>수업 방식</H2>
           <p className="text-[13px] leading-6">{c.methods}</p>
-          <Link to={`/compare?major=${c.id}`} className="btn btn-yellow">교육 환경 비교하기</Link>
+          <Link to="/compare" className="btn btn-yellow">교육 환경 비교하기</Link>
         </>
       )}
 

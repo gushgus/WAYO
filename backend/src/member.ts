@@ -19,7 +19,7 @@ export function memberRoutes(repo: MemberRepository, tests: TestRepository, acti
   const router = Router();
   router.use(requireUser);
   const checkItem = async (type: string, id: string) => {
-    const list: { id: string }[] = type === "careers" || type === "courses" ? sample[type] : type === "programs" ? await repo.programs() : [];
+    const list: { id: string }[] = type === "careers" ? sample.careers : type === "programs" ? await repo.programs() : [];
     if (!list.some(x => x.id === id)) throw new HttpError(404, "NOT_FOUND", "없는 항목이에요");
     return type as SavedType;
   };
@@ -45,9 +45,9 @@ export function memberRoutes(repo: MemberRepository, tests: TestRepository, acti
   });
 
   router.get("/catalog", async (_req, res) => {
-    const [programs, { tests: done }] = await Promise.all([repo.programs(), tests.history(res.locals.user.id, TEST_VERSION)]);
+    const [programs, countries, { tests: done }] = await Promise.all([repo.programs(), repo.countries(), tests.history(res.locals.user.id, TEST_VERSION)]);
     const env = done[0]?.result.env;
-    res.json({ ...sample, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
+    res.json({ ...sample, countries, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
   });
 
   router.put("/me/saved/:type/:id", async (req, res) => {
