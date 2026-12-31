@@ -14,57 +14,13 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 
 테스트: `npm test`. 임시 데이터베이스를 만들었다가 지우므로 `.env` 의 DB 계정에 CREATE/DROP 권한이 필요하다.
 
-## API (앞에 `/api/v1`)
+## API
 
-| API | 하는 일 |
-| --- | --- |
-| `GET /config` | 화면이 쓸 구글 클라이언트 ID |
-| `POST /auth/google` | `{ credential, agreed }`. 처음이면 가입, 아니면 로그인. `{ token, isNew, needsProfile }` 와 연장용 쿠키를 준다. 새 계정인데 동의가 없으면 409 `CONSENT_REQUIRED` |
-| `POST /auth/refresh` | 쿠키로 새 `token` 을 받는다. 쿠키도 새것으로 바뀐다 |
-| `POST /auth/logout` | 연장용 쿠키를 지운다. 받은 `token` 은 최대 1시간 뒤 끝난다 |
-| `PUT /me/consents` | `{ agreed: ["privacy"] }`. 바뀐 안내에 다시 동의 |
-| `GET /me` | 계정, 기본 정보(`profile`), 저장 목록, 끝낸 테스트 결과(`tests`), 하던 테스트가 있는지(`inProgress`), 최근에 본 것 5개(`recent`) |
-| `PUT /me/profile` | `{ grade, fields, worry }` 저장 |
-| `DELETE /me` | 탈퇴. 회원의 모든 기록을 지운다 |
-| `GET /catalog` | 직업·전공(커리어넷 `careers` 표. 비어 있으면 지어낸 예시 `data/sample-catalog.json`), 나라별 교육(`country_education_comparison` 표), 프로그램(`youth_opportunities` 표의 공고), 한국 날짜 |
-| `GET /careers/:id` | 직업·전공 하나의 자세한 내용(하는 일, 환경, 전망, 관련·비슷한 진로, 출처)과 최근 결과에서 추천한 이유(`reasons`) |
-| `PUT`, `DELETE /me/saved/:type/:id` | 저장과 취소. `type` 은 `careers`, `programs` |
-| `POST /me/activities` | `{ action, type, id }`. `action` 은 `view`(상세 보기), `apply_click`(신청 페이지 열기). 저장·취소, 테스트 시작·완료는 서버가 직접 남긴다 |
-| `GET /tests/current` | 문항 수와 걸리는 시간 |
-| `POST /test-sessions` | 하던 테스트를 이어서 주거나 새로 시작한다. 문항과 지금까지의 답이 온다 |
-| `PUT /test-sessions/:id/answers/:qid` | `{ answer }` 하나 저장. 끝난 테스트면 409 |
-| `POST /test-sessions/:id/complete` | 채점하고 결과를 보관한다. 다시 불러도 처음 결과가 그대로다 |
-
-화면은 아직 `/catalog` 와 `/me` 로 한꺼번에 받는다. 아래는 설계 초안의 주소대로 화면별로 나눠 받는 API 다.
-
-| API | 하는 일 |
-| --- | --- |
-| `GET /fields` | 로그인 없이 볼 수 있다. 관심 분야(`fields`), 프로그램 분야, 직업·전공 분야. 이름이 곧 `id` 다 |
-| `GET /home` | 다음 한 단계(`next`: `start_test`, `continue_test`, `careers`), 결과 요약, 추천 3개, 최근 저장 2개 |
-| `GET /test-sessions/current` | 하던 테스트의 문항과 답. 없으면 404 `NO_CURRENT_TEST` |
-| `GET /test-sessions` | 지난 결과 목록(최근 20번 안에서) |
-| `GET /test-sessions/:id/result` | 결과와 근거가 된 답. 남의 것은 404, 끝내지 않았으면 409 |
-| `GET /me/recommendations?kind=` | 최근 결과의 추천과 의외의 가능성, 이유. `kind` 는 `job`, `major` |
-| `GET /careers?kind=&fieldId=&q=&cursor=&limit=` | 직업·전공 목록. `fieldId` 는 커리어넷 분야나 관심 분야 |
-| `GET /me/saved?type=` | 저장 목록. `type` 은 `career`, `program` |
-| `GET /programs?q=&fieldId=&category=&country=&online=&maxCostKrw=&grade=&status=&cursor=&limit=` | 마감이 가까운 순서. `status` 는 `open`, `soon`, `closed`. 비용을 모르거나 외화면 `maxCostKrw` 에서 빠진다 |
-| `GET /me/program-recommendations` | 지금 내 학년이 신청할 수 있고 추천 진로나 학습 환경과 맞는 것 5개까지와 이유 |
-| `GET /programs/:id` | 상세와 `status`. 마감됐으면 비슷한 프로그램 3개까지(`similar`) |
-
-목록은 `{ items, total, nextCursor }` 이고 `nextCursor` 를 `cursor` 로 보내면 다음 장이 온다. `null` 이면 끝이다.
+주소, 보내는 값, 예시 응답, 오류 코드는 [docs/API.md](docs/API.md) 에 있다. API 를 바꾸면 그 문서도 함께 고친다.
 
 ### 관리자
 
 `users.role` 이 `admin` 인 회원만 쓸 수 있고 아니면 403 `FORBIDDEN`. 먼저 WAYO 에 로그인한 뒤 `npm run admin -- 이메일` 로 바꾼다(되돌리기는 뒤에 `--remove`). 화면은 마이의 "관리자"(`/admin`).
-
-| API | 하는 일 |
-| --- | --- |
-| `GET /admin/programs/:id` | 고칠 때 채워 넣을 원래 값 |
-| `POST /admin/programs` | 등록. 번호(P021~)는 서버가 정한다. 받는 값은 `src/admin-programs.ts` 의 `ProgramInput` |
-| `PATCH /admin/programs/:id` | 보낸 값만 고치고 확인한 날짜를 오늘로 바꾼다. `{}` 를 보내면 날짜만 바뀐다 |
-| `GET /admin/stale-items?days=30` | 그보다 오래 확인하지 않은 프로그램(마감된 것은 빼고)과 나라, 직업·전공 개수 |
-
-잘못된 값은 400 `INVALID_PROGRAM` 이고 `field` 에 그 칸 이름이 온다. 설계의 기관·교육 과정 API 는 표와 자료가 정해지지 않아 아직 없다.
 
 문항과 채점(`src/self-test/questions.ts`, `score.ts`)은 `worker/` 의 것을 옮겨 왔다. `worker/` 를 없애기 전에 고치면 두 곳을 함께 고친다.
 
