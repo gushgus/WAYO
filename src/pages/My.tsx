@@ -104,7 +104,7 @@ export default function My() {
 
       <H2>저장 목록</H2>
       <div className="grid grid-cols-2 gap-2">
-        {TABS.map(([k, label]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setParams({ tab: k }, { replace: true })} className="pick jua justify-center !px-1">{label} {saved[k].length}</button>)}
+        {TABS.map(([k, label]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setParams({ tab: k }, { replace: true, preventScrollReset: true })} className="pick jua justify-center !px-1">{label} {saved[k].length}</button>)}
       </div>
       {!saved[tab].length && (
         <div className="card flex flex-col items-center gap-3 p-5 text-center">

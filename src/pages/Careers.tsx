@@ -16,13 +16,14 @@ function useCareerPages(query: string) {
   latest.current = query;
 
   async function get(before: Career[], cursor: string | null) {
-    setFound(f => ({ ...f, key: query, items: before, error: "", busy: true }));
+    // 새 답이 올 때까지 보이던 목록을 둔다. 비우면 화면이 짧아져 위로 튄다.
+    setFound(f => ({ ...f, error: "", busy: true }));
     try {
       const r = await api<{ items: Career[]; total: number; nextCursor: string | null }>(`/careers?${query}&limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
       // 늦게 온 예전 조건의 답은 버린다.
       if (latest.current === query) setFound({ key: query, items: [...before, ...r.items], total: r.total, next: r.nextCursor, error: "", busy: false });
     } catch (e) {
-      if (latest.current === query) setFound(f => ({ ...f, error: (e as Error).message, busy: false }));
+      if (latest.current === query) setFound(f => ({ ...f, key: query, items: before, next: cursor, error: (e as Error).message, busy: false }));
     }
   }
   useEffect(() => {
@@ -31,8 +32,9 @@ function useCareerPages(query: string) {
   }, [query]);
 
   const mine = found.key === query;
+  const kind = (q: string) => new URLSearchParams(q).get("kind");
   return {
-    items: mine ? found.items : [],
+    items: mine || kind(found.key) === kind(query) ? found.items : [],
     total: mine ? found.total : undefined,
     more: mine && !!found.next,
     busy: !mine || found.busy,
@@ -65,7 +67,7 @@ export function CareerList() {
   const field = params.get("field") ?? "전체";
   const result = tests[0]?.result;
   const word = params.get("q") ?? "";
-  const set = (k: string, f: string, q = word) => setParams({ kind: k, ...(f !== "전체" && { field: f }), ...(q && { q }) }, { replace: true });
+  const set = (k: string, f: string, q = word) => setParams({ kind: k, ...(f !== "전체" && { field: f }), ...(q && { q }) }, { replace: true, preventScrollReset: true });
   const of = (list: { id: string; reasons: string[] }[] = []) => list.map(r => ({ r, c: careers.find(c => c.id === r.id)! })).filter(x => x.c?.kind === kind);
   const recommended = of(result?.recommendations), surprise = of(result?.surprise);
   const filters = useGet<{ jobFields: { name: string }[]; majorFields: { name: string }[] }>("/fields");
@@ -94,21 +96,24 @@ export function CareerList() {
         </Win>
       )}
 
-      <H2 aside={list.total === undefined ? undefined : `${list.total}개`}>전체 보기</H2>
-      <SearchBox value={word} onChange={q => set(kind, field, q)} label={`${kind === "job" ? "직업" : "전공"} 검색`} placeholder={kind === "job" ? "직업 이름이나 하는 일" : "전공 이름이나 배우는 것"} />
-      {filters.error
-        ? <Loading error={filters.error} retry={filters.retry} />
-        : <div className="flex flex-wrap gap-2">{fields.map(f => <button key={f} type="button" aria-pressed={field === f} onClick={() => set(kind, f)} className="chip">{f}</button>)}</div>}
-      {list.total === 0 && <p className="card p-4 text-sm">찾는 것이 없어요. 검색어를 줄이거나 분야를 ‘전체’로 바꿔 보세요.</p>}
-      {list.items.length > 0 && <ul className="card px-3">
-        {list.items.map(c => (
-          <li key={c.id} className="border-b-2 border-dashed border-[#a9d0f5] last:border-0">
-            <Link to={`/careers/${c.id}`} className="block py-3"><strong className="jua block text-[15px] font-normal">{c.name}</strong><span className="text-xs">{c.summary}</span></Link>
-          </li>
-        ))}
-      </ul>}
-      {(list.busy || list.error) && <Loading error={list.error} retry={list.retry} />}
-      {list.more && !list.busy && !list.error && <button type="button" className="btn btn-yellow" onClick={list.loadMore}>더 보기</button>}
+      {/* 결과가 적어도 검색창이 제자리에 있도록 한 화면 높이를 지킨다. */}
+      <div className="flex min-h-dvh flex-col gap-4">
+        <H2 aside={list.total === undefined ? undefined : `${list.total}개`}>전체 보기</H2>
+        <SearchBox value={word} onChange={q => set(kind, field, q)} label={`${kind === "job" ? "직업" : "전공"} 검색`} placeholder={kind === "job" ? "직업 이름이나 하는 일" : "전공 이름이나 배우는 것"} />
+        {filters.error
+          ? <Loading error={filters.error} retry={filters.retry} />
+          : <div className="flex flex-wrap gap-2">{fields.map(f => <button key={f} type="button" aria-pressed={field === f} onClick={() => set(kind, f)} className="chip">{f}</button>)}</div>}
+        {list.total === 0 && <p className="card p-4 text-sm">찾는 것이 없어요. 검색어를 줄이거나 분야를 ‘전체’로 바꿔 보세요.</p>}
+        {list.items.length > 0 && <ul className="card px-3">
+          {list.items.map(c => (
+            <li key={c.id} className="border-b-2 border-dashed border-[#a9d0f5] last:border-0">
+              <Link to={`/careers/${c.id}`} className="block py-3"><strong className="jua block text-[15px] font-normal">{c.name}</strong><span className="text-xs">{c.summary}</span></Link>
+            </li>
+          ))}
+        </ul>}
+        {(list.busy || list.error) && <Loading error={list.error} retry={list.retry} />}
+        {list.more && !list.busy && !list.error && <button type="button" className="btn btn-yellow" onClick={list.loadMore}>더 보기</button>}
+      </div>
     </Screen>
   );
 }
