@@ -13,7 +13,7 @@ import type { TestRepository } from "./self-test/repository.ts";
 import { testRoutes } from "./self-test/routes.ts";
 import { viewRoutes } from "./views.ts";
 
-export function createApp(deps: AuthDeps & { members: MemberRepository; careers: CareerRepository; tests: TestRepository; activities: ActivityRepository; admin: AdminRepository; trustProxy: number }) {
+export function createApp(deps: AuthDeps & { members: MemberRepository; careers: CareerRepository; tests: TestRepository; activities: ActivityRepository; admin: AdminRepository; trustProxy: number; screenDir?: string }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", deps.trustProxy);
@@ -29,6 +29,13 @@ export function createApp(deps: AuthDeps & { members: MemberRepository; careers:
   });
   app.use("/api/v1", auth.router, memberRoutes(deps.members, deps.careers, deps.tests, deps.activities, auth.requireUser, auth.requireConsent), testRoutes(deps.tests, deps.members, deps.careers, deps.activities), viewRoutes(deps.members, deps.careers, deps.tests));
   app.use("/api/v1/admin", adminRoutes(deps.admin, deps.careers));
+
+  // 서버에 올렸을 때는 빌드한 화면도 여기서 보여준다. /api 가 아닌 주소는 화면이 알아서 나눈다.
+  const { screenDir } = deps;
+  if (screenDir) {
+    app.use(express.static(screenDir));
+    app.get(/^\/(?!api(\/|$))/, (_req, res) => { res.sendFile("index.html", { root: screenDir }); });
+  }
 
   app.use(() => { throw new HttpError(404, "NOT_FOUND", "없는 주소예요"); });
   app.use(errorHandler);

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import mysql from "mysql2/promise";
 import { activityRepository } from "./activity.ts";
 import { adminRepository } from "./admin-repository.ts";
@@ -19,7 +21,11 @@ try {
   process.exit(1);
 }
 
-const app = createApp({ ...config, repo: authRepository(db), members: memberRepository(db), careers: careerRepository(db), tests: testRepository(db), activities: activityRepository(db), admin: adminRepository(db), verifyGoogle: googleVerifier(config.googleClientId) });
+// 개발할 때는 vite 가 화면을 맡는다.
+const dist = fileURLToPath(new URL("../../dist/", import.meta.url));
+const screenDir = config.production && existsSync(dist) ? dist : undefined;
+
+const app = createApp({ ...config, screenDir, repo: authRepository(db), members: memberRepository(db), careers: careerRepository(db), tests: testRepository(db), activities: activityRepository(db), admin: adminRepository(db), verifyGoogle: googleVerifier(config.googleClientId) });
 const server = app.listen(config.port, () => console.log(`WAYO API: http://localhost:${config.port}/api/v1`));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

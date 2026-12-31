@@ -8,6 +8,27 @@ Node 22.18 이상과 MySQL 8.0 이상이 필요합니다. WAYO 폴더에서 실�
 2. 처음 한 번: `npm run setup` (자세한 것은 `backend/README.md`)
 3. `npm run dev` 화면과 백엔드가 함께 켜집니다. `http://localhost:5173` 을 엽니다.
 
+## 서버에 올리기 (Railway)
+
+`Dockerfile` 하나로 화면과 백엔드를 함께 켭니다. 켤 때 표를 준비하고, 직업·전공이 비어 있으면 커리어넷에서 받습니다.
+
+1. Railway 에서 이 저장소로 서비스를 만들고, 같은 프로젝트에 MySQL 을 추가합니다.
+2. 앱 서비스의 Variables 에 넣습니다. `MySQL` 은 데이터베이스 서비스 이름입니다.
+
+```
+DB_HOST=${{MySQL.MYSQLHOST}}
+DB_PORT=${{MySQL.MYSQLPORT}}
+DB_USER=${{MySQL.MYSQLUSER}}
+DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
+DB_NAME=${{MySQL.MYSQLDATABASE}}
+GOOGLE_CLIENT_ID=
+JWT_SECRET=
+CAREERNET_API_KEY=
+TRUST_PROXY=1
+```
+
+3. Settings > Networking 에서 도메인을 만들고, 그 주소를 구글 클라우드 콘솔의 "승인된 자바스크립트 원본"에 넣습니다.
+
 ## 커리어넷 직업·전공 가져오기 (MySQL)
 
 커리어넷의 직업·전공 전체를 받아 MySQL 에 저장합니다. Node 22 이상이 필요합니다.

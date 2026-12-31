@@ -11,7 +11,7 @@ export async function connect() {
     database: MYSQL_DATABASE, charset: "utf8mb4", multipleStatements: false,
     ...(MYSQL_SSL === "true" ? { ssl: {} } : {}),
     // MySQL 8 의 기본 로그인 방식. 내 컴퓨터 접속에서만 허용한다.
-    allowPublicKeyRetrieval: ["localhost", "127.0.0.1"].includes(MYSQL_HOST),
+    allowPublicKeyRetrieval: ["localhost", "127.0.0.1"].includes(MYSQL_HOST) || MYSQL_HOST.endsWith(".railway.internal"),
   });
 }
 
