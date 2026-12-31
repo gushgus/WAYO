@@ -1,5 +1,13 @@
 # WAYO
 
+## 실행
+
+Node 22.18 이상과 MySQL 8.0 이상이 필요합니다. WAYO 폴더에서 실행합니다(윈도우는 `npm` 대신 `npm.cmd`).
+
+1. `npm install`
+2. 처음 한 번: `npm run setup` (자세한 것은 `backend/README.md`)
+3. `npm run dev` 화면과 백엔드가 함께 켜집니다. `http://localhost:5173` 을 엽니다.
+
 ## 커리어넷 직업·전공 가져오기 (MySQL)
 
 커리어넷의 직업·전공 전체를 받아 MySQL 에 저장합니다. Node 22 이상이 필요합니다.
@@ -11,7 +19,7 @@
 
 표(`scripts/careernet/schema.mysql.sql`)는 없으면 만듭니다. 다시 실행하면 직업·전공은 갱신되고, 가져온 항목의 관심·강점 값과 직업-전공 연결은 덮어씁니다.
 관심·강점 값(`scripts/careernet/traits.mjs`)은 커리어넷 자료가 아닌 초안이라 검토가 필요합니다.
-앱 화면은 아직 이 데이터를 읽지 않습니다.
+앱 화면은 백엔드를 거쳐 이 데이터를 읽습니다.
 
 ### 연결표
 
