@@ -1,11 +1,46 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { useCareer, useStore, useView } from "../api";
+import { api, useCareer, useGet, useStore, useView } from "../api";
 import { Cloud, Friend, IconArt } from "../art";
 import type { Career } from "../types";
-import { Back, H2, Notice, ProgramCard, Row, Save, Screen, SearchBox, Win } from "../ui";
+import { Back, H2, Loading, Notice, ProgramCard, Row, Save, Screen, SearchBox, Win } from "../ui";
 
 const PAGE = 20;
+
+type Found = { key: string; items: Career[]; total: number; next: string | null; error: string; busy: boolean };
+
+/** 조건에 맞는 직업·전공을 20개씩 받는다. query 가 바뀌면 처음부터 다시 받는다. */
+function useCareerPages(query: string) {
+  const [found, setFound] = useState<Found>({ key: "", items: [], total: 0, next: null, error: "", busy: true });
+  const latest = useRef(query);
+  latest.current = query;
+
+  async function get(before: Career[], cursor: string | null) {
+    setFound(f => ({ ...f, key: query, items: before, error: "", busy: true }));
+    try {
+      const r = await api<{ items: Career[]; total: number; nextCursor: string | null }>(`/careers?${query}&limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      // 늦게 온 예전 조건의 답은 버린다.
+      if (latest.current === query) setFound({ key: query, items: [...before, ...r.items], total: r.total, next: r.nextCursor, error: "", busy: false });
+    } catch (e) {
+      if (latest.current === query) setFound(f => ({ ...f, error: (e as Error).message, busy: false }));
+    }
+  }
+  useEffect(() => {
+    const timer = setTimeout(() => void get([], null), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const mine = found.key === query;
+  return {
+    items: mine ? found.items : [],
+    total: mine ? found.total : undefined,
+    more: mine && !!found.next,
+    busy: !mine || found.busy,
+    error: mine ? found.error : "",
+    loadMore: () => void get(found.items, found.next),
+    retry: () => void get(found.items, found.items.length ? found.next : null),
+  };
+}
 
 function Recommended({ career: c, reason }: { career: Career; reason: string }) {
   return (
@@ -30,18 +65,13 @@ export function CareerList() {
   const field = params.get("field") ?? "전체";
   const result = tests[0]?.result;
   const word = params.get("q") ?? "";
-  const [shown, setShown] = useState(PAGE);
-  const set = (k: string, f: string, q = word) => {
-    setShown(PAGE);
-    setParams({ kind: k, ...(f !== "전체" && { field: f }), ...(q && { q }) }, { replace: true });
-  };
+  const set = (k: string, f: string, q = word) => setParams({ kind: k, ...(f !== "전체" && { field: f }), ...(q && { q }) }, { replace: true });
   const of = (list: { id: string; reasons: string[] }[] = []) => list.map(r => ({ r, c: careers.find(c => c.id === r.id)! })).filter(x => x.c?.kind === kind);
   const recommended = of(result?.recommendations), surprise = of(result?.surprise);
-  const sameKind = careers.filter(c => c.kind === kind);
-  const fields = ["전체", ...[...new Set(sameKind.map(c => c.field))].sort((a, b) => Number(a === "그 밖의 분야") - Number(b === "그 밖의 분야"))];
-  const plain = (s: string) => s.replace(/\s/g, "").toLowerCase();
-  const all = sameKind.filter(c => (field === "전체" || c.field === field) && plain(c.name + c.summary).includes(plain(word)))
-    .sort((a, b) => Number(plain(b.name).includes(plain(word))) - Number(plain(a.name).includes(plain(word))));
+  const filters = useGet<{ jobFields: { name: string }[]; majorFields: { name: string }[] }>("/fields");
+  const names = (kind === "job" ? filters.data?.jobFields : filters.data?.majorFields)?.map(x => x.name) ?? [];
+  const fields = ["전체", ...names.sort((a, b) => Number(a === "그 밖의 분야") - Number(b === "그 밖의 분야"))];
+  const list = useCareerPages(new URLSearchParams({ kind, ...(field !== "전체" && { fieldId: field }), ...(word.trim() && { q: word.trim() }) }).toString());
 
   return (
     <Screen tab="/careers">
@@ -64,18 +94,21 @@ export function CareerList() {
         </Win>
       )}
 
-      <H2 aside={`${all.length}개`}>전체 보기</H2>
+      <H2 aside={list.total === undefined ? undefined : `${list.total}개`}>전체 보기</H2>
       <SearchBox value={word} onChange={q => set(kind, field, q)} label={`${kind === "job" ? "직업" : "전공"} 검색`} placeholder={kind === "job" ? "직업 이름이나 하는 일" : "전공 이름이나 배우는 것"} />
-      <div className="flex flex-wrap gap-2">{fields.map(f => <button key={f} type="button" aria-pressed={field === f} onClick={() => set(kind, f)} className="chip">{f}</button>)}</div>
-      {!all.length && <p className="card p-4 text-sm">찾는 것이 없어요. 검색어를 줄이거나 분야를 ‘전체’로 바꿔 보세요.</p>}
-      {all.length > 0 && <ul className="card px-3">
-        {all.slice(0, shown).map(c => (
+      {filters.error
+        ? <Loading error={filters.error} retry={filters.retry} />
+        : <div className="flex flex-wrap gap-2">{fields.map(f => <button key={f} type="button" aria-pressed={field === f} onClick={() => set(kind, f)} className="chip">{f}</button>)}</div>}
+      {list.total === 0 && <p className="card p-4 text-sm">찾는 것이 없어요. 검색어를 줄이거나 분야를 ‘전체’로 바꿔 보세요.</p>}
+      {list.items.length > 0 && <ul className="card px-3">
+        {list.items.map(c => (
           <li key={c.id} className="border-b-2 border-dashed border-[#a9d0f5] last:border-0">
             <Link to={`/careers/${c.id}`} className="block py-3"><strong className="jua block text-[15px] font-normal">{c.name}</strong><span className="text-xs">{c.summary}</span></Link>
           </li>
         ))}
       </ul>}
-      {all.length > shown && <button type="button" className="btn btn-yellow" onClick={() => setShown(shown + PAGE)}>더 보기</button>}
+      {(list.busy || list.error) && <Loading error={list.error} retry={list.retry} />}
+      {list.more && !list.busy && !list.error && <button type="button" className="btn btn-yellow" onClick={list.loadMore}>더 보기</button>}
     </Screen>
   );
 }
