@@ -7,7 +7,7 @@ import { H2, ProgramCard, Row, Screen, Sheet } from "../ui";
 const TABS = [["careers", "진로"], ["courses", "교육 과정"], ["programs", "프로그램"]] as const;
 
 export default function My() {
-  const { profile, saved, tests, careers, courses, programs } = useStore().data!;
+  const { profile, saved, tests, recent = [], careers, courses, programs } = useStore().data!;
   const [params, setParams] = useSearchParams();
   const tab = TABS.find(t => t[0] === params.get("tab"))?.[0] ?? "careers";
   const [leaving, setLeaving] = useState(false);
@@ -57,6 +57,12 @@ export default function My() {
       {tab === "courses" && saved.courses.map(id => courses.find(c => c.id === id)).map(c => c && <Row key={c.id} to={`/courses/${c.id}`} icon={c.icon} title={c.name} sub={`${c.school} · ${c.country}`} />)}
       {tab === "programs" && saved.programs.map(id => programs.find(p => p.id === id)).map(p => p && <ProgramCard key={p.id} program={p} />)}
 
+      {recent.length > 0 && <H2>최근에 본 것</H2>}
+      {recent.map(({ type, id }) => {
+        const x = { careers, courses, programs }[type].find(i => i.id === id);
+        return x && <Row key={type + id} to={`/${type}/${id}`} icon={x.icon} title={x.name} sub={TABS.find(t => t[0] === type)![1]} />;
+      })}
+
       <H2>지난 테스트 결과</H2>
       {!tests.length && <p className="card p-4 text-sm">아직 마친 테스트가 없어요. <Link to="/test" className="underline">나 알아보기</Link></p>}
       {tests.map(t => <Row key={t.id} to={`/result/${t.id}`} title={new Date(t.completed_at).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" })} sub={t.result.headline} />)}
@@ -67,7 +73,7 @@ export default function My() {
       </div>
       {leaving && (
         <Sheet title="정말 탈퇴할까요?" onClose={() => setLeaving(false)}>
-          <p className="text-sm leading-7">기본 정보, 테스트 결과, 저장 목록이 모두 지워지고 되돌릴 수 없어요.</p>
+          <p className="text-sm leading-7">기본 정보, 테스트 결과, 저장 목록, 활동 기록이 모두 지워지고 되돌릴 수 없어요.</p>
           <button type="button" className="btn !bg-pink" disabled={busy} onClick={remove}>모두 지우고 탈퇴하기</button>
           <button type="button" className="btn" onClick={() => setLeaving(false)}>계속 이용하기</button>
         </Sheet>

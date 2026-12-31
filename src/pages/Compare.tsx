@@ -1,7 +1,7 @@
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { toast, useStore } from "../api";
+import { toast, useStore, useView } from "../api";
 import { Cloud, Friend, IconArt } from "../art";
 import type { Course } from "../types";
 import { Back, H2, Notice, Row, Save, Screen, Sheet, Win } from "../ui";
@@ -116,6 +116,7 @@ export function CourseDetail() {
   const { courses, careers, tests } = useStore().data!;
   const [ids, toggle] = useCompare();
   const c = courses.find(x => x.id === id);
+  useView("courses", c?.id);
   if (!c) return <Screen tab="/careers"><Back /><Notice title="없는 과정이에요"><Link to="/compare" className="btn btn-yellow">비교 화면으로</Link></Notice></Screen>;
   const result = tests[0]?.result;
   const major = careers.find(x => x.id === c.majorId)!;

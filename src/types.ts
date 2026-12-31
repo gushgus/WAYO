@@ -80,6 +80,13 @@ export type Program = {
   reason: string;
   careers: string[];
   checkedAt: string;
+  /** 실제 공고에만 있다. 예시 프로그램에는 없다. */
+  url?: string;
+  place?: string;
+  /** 학습 환경 태그. 모르는 기준은 null */
+  env?: (string | null)[];
+  /** 최근 테스트의 학습 환경 결과와 맞는 정도. 비교할 결과가 없으면 null */
+  match?: { score: number; same: string[] } | null;
 };
 
 export type Score = { id: string; label: string; sum: number; score: number };
