@@ -177,7 +177,7 @@ export function Row({
 }
 
 export const md = (date: string) => {
-  const d = new Date(`${date}T00:00:00+09:00`);
+  const d = new Date(`${date}T00:00:00`);
   return `${d.getMonth() + 1}월 ${d.getDate()}일(${"일월화수목금토"[d.getDay()]})`;
 };
 export const status = (p: Program, today: string) =>

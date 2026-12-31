@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { Career, Catalog, Profile, Saved, TestRow } from "./types";
+import type { Career, Catalog, Profile, Program, Saved, TestRow } from "./types";
 
 const KEY = "wayo-token";
 export const getToken = () => localStorage.getItem(KEY) ?? "";
@@ -8,6 +8,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** 잘못 적은 칸 */
+    public field?: string,
   ) {
     super(message);
   }
@@ -28,12 +30,13 @@ export async function api<T = unknown>(
   const data = (await res.json().catch(() => ({}))) as T & {
     error?: string;
     code?: string;
+    field?: string;
     missing?: ConsentType[];
   };
   if (res.status === 403 && data.code === "CONSENT_REQUIRED")
     set({ consent: data.missing ?? [] });
   if (!res.ok)
-    throw new ApiError(data.error ?? "잠시 뒤 다시 시도해 주세요", res.status);
+    throw new ApiError(data.error ?? "잠시 뒤 다시 시도해 주세요", res.status, data.field);
   return data;
 }
 
@@ -83,6 +86,7 @@ let renewing: Promise<unknown> = Promise.resolve();
 export type ConsentType = "age_14" | "terms" | "privacy";
 export type Me = {
   profile: Profile;
+  role?: "user" | "admin";
   saved: Saved;
   tests: TestRow[];
   inProgress: boolean;
@@ -221,4 +225,21 @@ export function useCareer(career?: Career) {
   }, [id, full, tries]);
   const ready = full ? career : detail?.id === id ? detail : undefined;
   return { career: ready ?? career, ready: !!ready, error, retry: () => setTries((n) => n + 1) };
+}
+
+/** 마감된 프로그램 대신 볼 만한 것. 이 기능이 없는 백엔드이거나 실패하면 빈 목록이다. */
+export function useSimilar(id: string | undefined, closed: boolean) {
+  const [found, setFound] = useState<{ id: string; list: (Program & { reason: string })[] }>();
+  useEffect(() => {
+    if (!id || !closed) return;
+    let alive = true;
+    api<{ similar?: (Program & { reason: string })[] }>(`/programs/${id}`).then(
+      (p) => alive && setFound({ id, list: p.similar ?? [] }),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, closed]);
+  return found?.id === id ? found!.list : [];
 }

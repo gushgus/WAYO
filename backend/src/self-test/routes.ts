@@ -24,6 +24,24 @@ export function testRoutes(tests: TestRepository, members: MemberRepository, car
     res.json({ id, answers: await tests.answers(id), questions: shuffled(id), chapters: CHAPTERS });
   });
 
+  // 새로 만들지는 않는다.
+  router.get("/test-sessions/current", async (_req, res) => {
+    const id = await tests.current(res.locals.user.id, TEST_VERSION);
+    if (!id) throw new HttpError(404, "NO_CURRENT_TEST", "하던 테스트가 없어요");
+    res.json({ id, answers: await tests.answers(id), questions: shuffled(id), chapters: CHAPTERS });
+  });
+
+  router.get("/test-sessions", async (_req, res) => {
+    const { tests: done } = await tests.history(res.locals.user.id, TEST_VERSION);
+    res.json({ items: done.map(({ id, completed_at, result }) => ({ id, completed_at, headline: result.headline, keywords: result.keywords })) });
+  });
+
+  router.get("/test-sessions/:id/result", async (req, res) => {
+    const session = await find(res.locals.user.id, req.params.id);
+    if (!session.result) throw new HttpError(409, "TEST_INCOMPLETE", "아직 끝내지 않은 테스트예요");
+    res.json({ id: Number(req.params.id), completed_at: session.completed_at, result: session.result });
+  });
+
   router.put("/test-sessions/:id/answers/:qid", async (req, res) => {
     const question = QUESTIONS.find(q => q.id === req.params.qid);
     const answer = req.body?.answer;

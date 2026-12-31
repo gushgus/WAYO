@@ -70,9 +70,16 @@ async function main() {
         careersFailed = true;
       }
     }
+    await db.query(file("../../db/mysql/program_details_mysql.sql"));
+    const LINKS = ["program_careers", "program_env_tags", "program_traits"];
+    const EDITED = "program_id IN (SELECT program_id FROM program_details WHERE edited_at IS NOT NULL)";
+    // 아래 팀 SQL 은 빠진 연결을 다시 채운다. 관리자가 고친 프로그램은 고친 그대로 두려고 따로 두었다가 되돌린다.
+    const [editedRows] = await db.query<RowDataPacket[]>("SELECT program_id FROM program_details WHERE edited_at IS NOT NULL LIMIT 1");
+    if (editedRows.length) for (const t of LINKS) await db.query(`CREATE TEMPORARY TABLE keep_${t} AS SELECT * FROM ${t} WHERE ${EDITED}`);
     await db.query(file("../../scripts/careernet/program_links.sql"));
     if (await countCareers(db)) await moveFromSamples(db);
     await db.query(file("../../db/mysql/program_env_tags_mysql.sql"));
+    if (editedRows.length) for (const t of LINKS) await db.query(`DELETE FROM ${t} WHERE ${EDITED}; INSERT INTO ${t} SELECT * FROM keep_${t}`);
 
     put("GOOGLE_CLIENT_ID", clientId);
     if ((env.JWT_SECRET ?? "").length < 32) put("JWT_SECRET", randomBytes(48).toString("base64url"));

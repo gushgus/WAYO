@@ -30,10 +30,16 @@ export function testRepository(db: Pool) {
       }
     },
 
+    async current(userId: number, version: number) {
+      const [rows] = await db.execute<RowDataPacket[]>(
+        "SELECT id FROM test_sessions WHERE user_id = ? AND test_version = ? AND completed_at IS NULL ORDER BY id DESC LIMIT 1", [userId, version]);
+      return rows[0]?.id as number | undefined;
+    },
+
     async find(userId: number, id: number, version: number) {
       const [rows] = await db.execute<RowDataPacket[]>(
-        "SELECT completed_at IS NOT NULL AS done, TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP) AS seconds FROM test_sessions WHERE id = ? AND user_id = ? AND test_version = ?", [id, userId, version]);
-      return rows[0] ? { done: Boolean(rows[0].done), seconds: Number(rows[0].seconds) } : null;
+        "SELECT completed_at IS NOT NULL AS done, TIMESTAMPDIFF(SECOND, created_at, CURRENT_TIMESTAMP) AS seconds, result, DATE_FORMAT(completed_at, '%Y-%m-%dT%H:%i:%sZ') AS completed_at FROM test_sessions WHERE id = ? AND user_id = ? AND test_version = ?", [id, userId, version]);
+      return rows[0] ? { done: Boolean(rows[0].done), seconds: Number(rows[0].seconds), result: rows[0].result as Result | null, completed_at: rows[0].completed_at as string | null } : null;
     },
 
     async answers(sessionId: number): Promise<Answers> {

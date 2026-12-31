@@ -1,7 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { toast, track, useStore, useView } from "../api";
+import { toast, track, useSimilar, useStore, useView } from "../api";
 import { Cloud, IconArt } from "../art";
 import { Back, H2, md, Notice, ProgramCard, Row, Save, Screen, SearchBox, Sheet, status, Win } from "../ui";
 import { Stars } from "./Careers";
@@ -99,6 +99,7 @@ export function ProgramDetail() {
   const { programs, careers, today } = useStore().data!;
   const p = programs.find(x => x.id === id);
   useView("programs", p?.id);
+  const similar = useSimilar(p?.id, !!p && status(p, today) === "closed");
   if (!p) return <Screen tab="/programs"><Back /><Notice title="없는 프로그램이에요"><Link to="/programs" className="btn btn-yellow">프로그램 목록으로</Link></Notice></Screen>;
   const state = status(p, today);
   const facts = [
@@ -138,6 +139,7 @@ export function ProgramDetail() {
       }}>
         {state === "closed" ? "신청이 마감됐어요" : <>신청 페이지 보기<ExternalLink size={16} /></>}
       </button>
+      {similar.length > 0 && <><H2>아직 마감되지 않은 비슷한 경험</H2>{similar.map(x => <ProgramCard key={x.id} program={x} reason={x.reason} />)}</>}
       {state === "closed" && <Link to="/programs" className="chip mx-auto">다른 프로그램 보기</Link>}
       <p className="text-center text-xs opacity-75">정보 확인 날짜 {p.checkedAt.replaceAll("-", ".")}<br />{p.url ? "신청 전에 공식 페이지에서 다시 확인해 주세요" : "화면 속 기관, 금액, 날짜는 예시예요"}</p>
     </Screen>

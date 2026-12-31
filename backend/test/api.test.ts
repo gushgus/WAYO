@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import mysql, { type Pool, type RowDataPacket } from "mysql2/promise";
 import { moveFromSamples } from "../dev/careers.ts";
 import { activityRepository } from "../src/activity.ts";
+import { adminRepository } from "../src/admin-repository.ts";
 import { createApp } from "../src/app.ts";
 import { authRepository } from "../src/auth-repository.ts";
 import { careerRepository } from "../src/career-repository.ts";
@@ -19,7 +20,7 @@ let base = "";
 let close = () => {};
 
 const makeApp = () => createApp({
-  repo: authRepository(db), members: memberRepository(db), careers: careerRepository(db), tests: testRepository(db), activities: activityRepository(db), googleClientId: "test-client", jwtSecret: "x".repeat(32), production: false, trustProxy: 1,
+  repo: authRepository(db), members: memberRepository(db), careers: careerRepository(db), tests: testRepository(db), activities: activityRepository(db), admin: adminRepository(db), googleClientId: "test-client", jwtSecret: "x".repeat(32), production: false, trustProxy: 1,
   // 구글 대신: "ok:민지" 는 통과, 나머지는 가짜로 본다.
   verifyGoogle: async c => (c.startsWith("ok:") ? { sub: c.slice(3), email: `${c.slice(3)}@example.com`, name: c.slice(3) } : null),
 });
@@ -28,7 +29,7 @@ before(async () => {
   const setup = await mysql.createConnection({ ...conn, multipleStatements: true });
   await setup.query(`CREATE DATABASE ${name}; USE ${name};`);
   await setup.query(await readFile(new URL("../dev/tables.temp.sql", import.meta.url), "utf8"));
-  for (const path of ["db/mysql/youth_opportunities_mysql.sql", "db/mysql/country_education_comparison_mysql.sql", "scripts/careernet/schema.mysql.sql", "scripts/careernet/program_links.sql", "db/mysql/program_env_tags_mysql.sql"]) {
+  for (const path of ["db/mysql/youth_opportunities_mysql.sql", "db/mysql/program_details_mysql.sql", "db/mysql/country_education_comparison_mysql.sql", "scripts/careernet/schema.mysql.sql", "scripts/careernet/program_links.sql", "db/mysql/program_env_tags_mysql.sql"]) {
     await setup.query(await readFile(new URL(`../../${path}`, import.meta.url), "utf8"));
   }
   await setup.end();
@@ -294,6 +295,110 @@ test("나라 비교: 세 나라의 모든 칸이 채워져 있다", async () => 
   assert.deepEqual(c.map((x: { code: string }) => x.code), ["kr", "us", "de"]);
   for (const x of c) assert.equal(Object.values(x.info).filter(Boolean).length, 12);
   assert.deepEqual([c[0].tags, c[2].tags], [["이론", "안내"], ["실습", "자율", "깊게"]]);
+});
+
+test("화면별 조회 API: 목록을 나눠 받고, 남의 결과는 볼 수 없다", async () => {
+  const fields = await call("GET", "/fields");
+  assert.equal(fields.status, 200);
+  assert.ok(fields.body.fields.some((f: { id: string }) => f.id === "기술"));
+
+  const mine = await bearer("viewer"), other = await bearer("stranger");
+  const get = async (path: string, who = mine) => (await call("GET", path, undefined, who)).body;
+  await call("PUT", "/me/profile", { grade: "고1", fields: ["기술"] }, mine);
+  for (const path of ["/home", "/careers", "/programs", "/programs/P001", "/me/saved?type=career", "/me/recommendations", "/me/program-recommendations", "/test-sessions", "/test-sessions/current"]) assert.equal((await call("GET", path)).status, 401, path);
+
+  assert.deepEqual([(await get("/home")).next, (await get("/test-sessions/current")).code, await get("/me/recommendations")], ["start_test", "NO_CURRENT_TEST", { testId: null, recommendations: [], surprise: [] }]);
+  assert.deepEqual((await get("/me/program-recommendations")).items, []);
+  const { id, questions } = (await call("POST", "/test-sessions", undefined, mine)).body;
+  await call("PUT", `/test-sessions/${id}/answers/q1`, { answer: "5" }, mine);
+  const current = await get("/test-sessions/current");
+  assert.deepEqual([current.id, current.answers, current.questions.length], [id, { q1: "5" }, questions.length]);
+  assert.equal((await get("/test-sessions/current", other)).code, "NO_CURRENT_TEST");
+  assert.equal((await get("/home")).next, "continue_test");
+  assert.equal((await get(`/test-sessions/${id}/result`)).code, "TEST_INCOMPLETE");
+  for (const q of questions) await call("PUT", `/test-sessions/${id}/answers/${q.id}`, { answer: q.kind === "scale" ? (["q1", "q2", "q3", "q19", "q20", "q21"].includes(q.id) ? "5" : "2") : answerFor(q) }, mine);
+  await call("POST", `/test-sessions/${id}/complete`, undefined, mine);
+
+  const result = await get(`/test-sessions/${id}/result`);
+  assert.equal((await call("GET", `/test-sessions/${id}/result`, undefined, other)).status, 404);
+  assert.deepEqual((await get("/test-sessions")).items.map((x: { id: number; headline: string }) => [x.id, x.headline]), [[id, result.result.headline]]);
+  assert.deepEqual((await get("/test-sessions", other)).items, []);
+  const jobs = await get("/me/recommendations?kind=job");
+  assert.ok(jobs.recommendations.length && jobs.recommendations.every((c: { kind: string; reasons: string[] }) => c.kind === "job" && c.reasons.length));
+  assert.deepEqual((await get(`/careers/${jobs.recommendations[0].id}`)).reasons, jobs.recommendations[0].reasons);
+  const home = await get("/home");
+  assert.deepEqual([home.next, home.recommendations.length <= 3, home.recommendations.length > 0], ["careers", true, true]);
+
+  // 끝까지 넘기면 빠지거나 겹치는 것 없이 모두 나온다.
+  for (const [path, size] of [["/programs?limit=7", 20], ["/careers?limit=6", (await get("/catalog")).careers.length]] as const) {
+    const ids: string[] = [];
+    for (let cursor: string | null = ""; cursor !== null;) {
+      const r = await get(`${path}&cursor=${cursor}`);
+      ids.push(...r.items.map((x: { id: string }) => x.id));
+      cursor = r.nextCursor;
+    }
+    assert.deepEqual([ids.length, new Set(ids).size], [size, size], path);
+  }
+  const free = (await get(`/programs?maxCostKrw=0&grade=${encodeURIComponent("중1")}&limit=100`)).items;
+  assert.ok(free.length && free.every((p: { costWon: number; grades: string[] }) => p.costWon === 0 && p.grades.includes("중1")));
+  const tech = (await get(`/programs?fieldId=${encodeURIComponent("기술")}`)).items;
+  assert.deepEqual(tech.map((p: { id: string }) => p.id).sort(), ["P003", "P006", "P007", "P012"]);
+  for (const bad of ["/programs?grade=x", "/programs?status=x", "/programs?maxCostKrw=-1", "/programs?cursor=P999", "/programs?online=1", "/careers?kind=x", "/me/saved?type=course", "/me/saved", "/programs?q=a&q=b"]) assert.equal((await call("GET", bad, undefined, mine)).status, 400, bad);
+  assert.equal((await call("GET", "/programs/P999", undefined, mine)).status, 404);
+
+  await call("PUT", "/me/saved/programs/P002", undefined, mine);
+  assert.deepEqual((await get("/me/saved?type=program")).items.map((p: { id: string }) => p.id), ["P002"]);
+  assert.deepEqual((await get("/me/saved?type=career")).items, []);
+});
+
+test("관리자: 등록·수정과 오래된 자료, 마감된 프로그램의 비슷한 것", async () => {
+  const user = await bearer("plain"), boss = await bearer("boss");
+  await db.query("UPDATE users SET role = 'admin' WHERE google_sub = 'boss'");
+  const body = {
+    name: "테스트 캠프", category: "캠프", summary: "앱을 만들어요", country: "대한민국", organizer: "테스트 기관", eligibility: "중학생", participation: "팀", place: "온라인", language: "한국어", cost: "무료",
+    benefits: "수료증", period: "3일", guardianConsent: "필요", url: "https://example.com/a", applyFrom: null, applyTo: "2099-01-01", field: "기술", gradeFrom: "중1", gradeTo: "중3", interests: ["만들기"], envTags: ["함께"],
+  };
+  for (const [method, path] of [["POST", "/admin/programs"], ["PATCH", "/admin/programs/P001"], ["GET", "/admin/programs/P001"], ["GET", "/admin/stale-items"]]) {
+    const data = method === "GET" ? undefined : body;
+    assert.equal((await call(method, path, data)).status, 401);
+    assert.equal((await call(method, path, data, user)).status, 403);
+  }
+  for (const [field, wrong] of Object.entries({ name: " ", url: "javascript:alert(1)", applyTo: "2027-02-30", applyFrom: "2099-02-01", field: "없음", gradeTo: "초6", interests: [], envTags: ["x"], careers: ["sw-dev"], cost: "가".repeat(256) })) {
+    const r = await call("POST", "/admin/programs", { ...body, [field]: wrong }, boss);
+    assert.deepEqual([r.status, r.body.code, r.body.field], [400, "INVALID_PROGRAM", field === "applyFrom" ? "applyTo" : field], field);
+  }
+  assert.equal(await count("youth_opportunities"), 20);
+
+  const made = await Promise.all([1, 2, 3].map(() => call("POST", "/admin/programs", body, boss)));
+  assert.deepEqual(made.map(r => r.status), [201, 201, 201]);
+  assert.deepEqual(made.map(r => r.body.id).sort(), ["P021", "P022", "P023"]);
+  const seen = (await call("GET", "/programs/P021", undefined, user)).body;
+  assert.deepEqual([seen.field, seen.grades, seen.online, seen.env, seen.applyFrom, seen.status, seen.similar], ["기술", ["중1", "중2", "중3"], true, ["함께", null, null, null], "", "open", []]);
+
+  // 보낸 값만 바뀐다. 아무것도 보내지 않으면 확인한 날짜만 바뀐다.
+  const before = (await call("GET", "/admin/programs/P003", undefined, boss)).body;
+  await db.query("UPDATE youth_opportunities SET last_verified = '2020-01-01' WHERE id IN ('P003', 'P021')");
+  await db.query("UPDATE youth_opportunities SET last_verified = '2020-01-01', application_deadline = '2020-02-01' WHERE id = 'P022'");
+  const stale = async () => (await call("GET", "/admin/stale-items?days=365", undefined, boss)).body.items.map((x: { id: string }) => x.id);
+  assert.deepEqual((await stale()).filter((x: string) => x.startsWith("P")), before.applyTo >= new Date().toISOString().slice(0, 10) ? ["P003", "P021"] : ["P021"]);
+  assert.equal((await call("PATCH", "/admin/programs/P003", {}, boss)).status, 200);
+  assert.deepEqual((await call("GET", "/admin/programs/P003", undefined, boss)).body, before);
+  await call("PATCH", "/admin/programs/P021", { name: "바꾼 이름", envTags: [] }, boss);
+  const edited = (await call("GET", "/admin/programs/P021", undefined, boss)).body;
+  assert.deepEqual([edited.name, edited.envTags, edited.organizer], ["바꾼 이름", [], "테스트 기관"]);
+  assert.deepEqual((await stale()).filter((x: string) => x.startsWith("P")), []);
+  assert.equal((await call("PATCH", "/admin/programs/P999", {}, boss)).status, 404);
+  assert.equal((await call("GET", "/admin/stale-items?days=x", undefined, boss)).status, 400);
+
+  const closed = (await call("GET", "/programs/P022", undefined, user)).body;
+  assert.equal(closed.status, "closed");
+  assert.ok(closed.similar.length && closed.similar.length <= 3);
+  assert.ok(closed.similar.every((p: { id: string; reason: string; applyTo: string }) => p.id !== "P022" && p.reason && p.applyTo >= "2026"));
+  assert.ok(closed.similar.slice(0, 2).every((p: { name: string }) => ["바꾼 이름", "테스트 캠프"].includes(p.name)));
+  await db.query("INSERT INTO user_profiles (user_id, grade) SELECT id, '고3' FROM users WHERE google_sub = 'plain'");
+  assert.ok((await call("GET", "/programs/P022", undefined, user)).body.similar.every((p: { grades: string[] }) => p.grades.includes("고3")));
+
+  for (const t of ["program_traits", "program_env_tags", "program_details", "youth_opportunities"]) await db.query(`DELETE FROM ${t} WHERE ${t === "youth_opportunities" ? "id" : "program_id"} IN ('P021', 'P022', 'P023')`);
 });
 
 test("커리어넷 자료가 있으면 예시 대신 쓰고, 예시로 남긴 저장과 추천을 옮긴다", async () => {

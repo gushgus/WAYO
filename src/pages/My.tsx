@@ -29,7 +29,7 @@ export function Leave({ onClose }: { onClose: () => void }) {
 }
 
 export default function My() {
-  const { profile, saved, tests, recent = [], careers, programs } = useStore().data!;
+  const { profile, role, saved, tests, recent = [], careers, programs } = useStore().data!;
   const [params, setParams] = useSearchParams();
   const tab = TABS.find(t => t[0] === params.get("tab"))?.[0] ?? "careers";
   const [leaving, setLeaving] = useState(false);
@@ -47,6 +47,8 @@ export default function My() {
           <Link to="/profile" className="chip !px-3">고치기</Link>
         </div>
       </section>
+
+      {role === "admin" && <Row to="/admin" title="관리자" sub="프로그램 등록과 고치기, 다시 확인할 자료" />}
 
       <H2>저장 목록</H2>
       <div className="grid grid-cols-2 gap-2">
