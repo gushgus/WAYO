@@ -4,10 +4,10 @@ import { api, signOut, toast, useStore } from "../api";
 import { Friend } from "../art";
 import { H2, ProgramCard, Row, Screen, Sheet } from "../ui";
 
-const TABS = [["careers", "진로"], ["courses", "교육 과정"], ["programs", "프로그램"]] as const;
+const TABS = [["careers", "직업과 전공"], ["programs", "프로그램"]] as const;
 
 export default function My() {
-  const { profile, saved, tests, careers, courses, programs } = useStore().data!;
+  const { profile, saved, tests, careers, programs } = useStore().data!;
   const [params, setParams] = useSearchParams();
   const tab = TABS.find(t => t[0] === params.get("tab"))?.[0] ?? "careers";
   const [leaving, setLeaving] = useState(false);
@@ -44,17 +44,16 @@ export default function My() {
       </section>
 
       <H2>저장 목록</H2>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {TABS.map(([k, label]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setParams({ tab: k }, { replace: true })} className="pick jua justify-center !px-1">{label} {saved[k].length}</button>)}
       </div>
       {!saved[tab].length && (
         <div className="card flex flex-col items-center gap-3 p-5 text-center">
           <p className="text-sm">아직 저장한 것이 없어요. 하트를 누르면 여기에 모여요.</p>
-          <Link to={tab === "careers" ? "/careers" : tab === "courses" ? "/compare" : "/programs"} className="chip">둘러보기</Link>
+          <Link to={tab === "careers" ? "/careers" : "/programs"} className="chip">둘러보기</Link>
         </div>
       )}
       {tab === "careers" && saved.careers.map(id => careers.find(c => c.id === id)).map(c => c && <Row key={c.id} to={`/careers/${c.id}`} icon={c.icon} title={c.name} sub={c.summary} />)}
-      {tab === "courses" && saved.courses.map(id => courses.find(c => c.id === id)).map(c => c && <Row key={c.id} to={`/courses/${c.id}`} icon={c.icon} title={c.name} sub={`${c.school} · ${c.country}`} />)}
       {tab === "programs" && saved.programs.map(id => programs.find(p => p.id === id)).map(p => p && <ProgramCard key={p.id} program={p} />)}
 
       <H2>지난 테스트 결과</H2>

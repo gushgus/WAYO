@@ -1,7 +1,7 @@
 // /api/v1 은 여기서, 나머지 화면은 정적 파일(ASSETS)이 처리한다.
 import { type Context, Hono } from "hono";
 import { FIELDS, GRADES, WORRIES } from "../src/types";
-import { CAREERS, COURSES, PROGRAMS } from "./catalog";
+import { CAREERS, COUNTRIES, PROGRAMS } from "./catalog";
 import { bad, clean, describeError, rateLimited, sha256 } from "./lib";
 import { buildResult } from "./score";
 import { CHAPTERS, QUESTIONS, shuffled, TEST_VERSION, validAnswer } from "./traits";
@@ -65,14 +65,14 @@ app.post("/auth/logout", async c => {
 });
 
 app.get("/catalog", c => c.json({
-  careers: CAREERS, courses: COURSES, programs: PROGRAMS,
+  careers: CAREERS, countries: COUNTRIES, programs: PROGRAMS,
   today: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10),
 }));
 
 app.get("/me", async c => {
   const u = await c.env.DB.prepare("SELECT id, name, grade, fields, worry FROM users WHERE id = ?").bind(c.get("uid")).first<Record<string, string>>();
   if (!u) return c.json({ error: "로그인이 필요해요" }, 401);
-  const saved: Record<string, string[]> = { careers: [], courses: [], programs: [] };
+  const saved: Record<string, string[]> = { careers: [], programs: [] };
   const rows = await c.env.DB.prepare("SELECT type, item_id FROM saved WHERE user_id = ? ORDER BY created_at DESC").bind(c.get("uid")).all<{ type: string; item_id: string }>();
   for (const r of rows.results) saved[r.type]?.push(r.item_id);
   const tests = await c.env.DB.prepare("SELECT id, result, completed_at FROM test_sessions WHERE user_id = ? AND test_version = ? ORDER BY id DESC LIMIT 20").bind(c.get("uid"), TEST_VERSION).all<TestRow>();
@@ -103,7 +103,7 @@ app.delete("/me", async c => {
 
 app.put("/me/saved/:type/:id", async c => {
   const { type, id } = c.req.param();
-  const list = { careers: CAREERS, courses: COURSES, programs: PROGRAMS }[type as "careers"];
+  const list = { careers: CAREERS, programs: PROGRAMS }[type as "careers"];
   if (!list?.some(x => x.id === id)) return bad(c, "없는 항목이에요", 404);
   await c.env.DB.prepare("INSERT OR IGNORE INTO saved (user_id, type, item_id) VALUES (?, ?, ?)").bind(c.get("uid"), type, id).run();
   return c.json({ ok: true });
