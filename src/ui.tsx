@@ -183,6 +183,16 @@ export const md = (date: string) => {
 export const status = (p: Program, today: string) =>
   today < p.applyFrom ? "soon" : today > p.applyTo ? "closed" : "open";
 
+export const Loading = ({ error, retry }: { error: string; retry: () => void }) =>
+  error ? (
+    <div role="alert" className="card flex flex-col items-center gap-3 p-4 text-sm">
+      <p>{error}</p>
+      <button type="button" className="chip" onClick={retry}>다시 시도</button>
+    </div>
+  ) : (
+    <p role="status" className="card p-4 text-sm">불러오는 중…</p>
+  );
+
 export function ProgramCard({
   program: p,
   reason,
