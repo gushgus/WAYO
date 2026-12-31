@@ -17,7 +17,7 @@ export function createApp(deps: AuthDeps & { members: MemberRepository; careers:
   app.use((_req, res, next) => { res.set("cache-control", "no-store"); next(); });
 
   const auth = authRoutes(deps);
-  app.use("/api/v1", auth.router, memberRoutes(deps.members, deps.careers, deps.tests, deps.activities, auth.requireUser), testRoutes(deps.tests, deps.members, deps.careers, deps.activities));
+  app.use("/api/v1", auth.router, memberRoutes(deps.members, deps.careers, deps.tests, deps.activities, auth.requireUser, auth.requireConsent), testRoutes(deps.tests, deps.members, deps.careers, deps.activities));
 
   app.use(() => { throw new HttpError(404, "NOT_FOUND", "없는 주소예요"); });
   app.use(errorHandler);

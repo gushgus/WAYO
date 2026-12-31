@@ -15,9 +15,17 @@ const WORRIES = ["내가 뭘 잘하는지 모르겠어요", "관심은 있는데
 
 const koreaToday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 
-export function memberRoutes(repo: MemberRepository, careers: CareerRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler) {
+export function memberRoutes(repo: MemberRepository, careers: CareerRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler, requireConsent: RequestHandler) {
   const router = Router();
   router.use(requireUser);
+
+  // 바뀐 안내에 동의하지 않아도 탈퇴는 할 수 있어야 한다. 이 아래는 모두 동의가 필요하다.
+  router.delete("/me", async (_req, res) => {
+    await repo.deleteUser(res.locals.user.id);
+    res.json({ ok: true });
+  });
+  router.use(requireConsent);
+
   const checkItem = async (type: string, id: string) => {
     const list: { id: string }[] = type === "careers" ? await careers.list() : type === "programs" ? await repo.programs() : [];
     if (!list.some(x => x.id === id)) throw new HttpError(404, "NOT_FOUND", "없는 항목이에요");
@@ -36,11 +44,6 @@ export function memberRoutes(repo: MemberRepository, careers: CareerRepository, 
     if (!Array.isArray(fields) || fields.some(f => !FIELDS.includes(f))) throw new HttpError(400, "INVALID_FIELDS", "관심 분야를 다시 골라 주세요");
     if (worry !== "" && !WORRIES.includes(worry)) throw new HttpError(400, "INVALID_WORRY", "고민을 다시 골라 주세요");
     await repo.saveProfile(res.locals.user.id, { grade, fields: [...new Set<string>(fields)], worry });
-    res.json({ ok: true });
-  });
-
-  router.delete("/me", async (_req, res) => {
-    await repo.deleteUser(res.locals.user.id);
     res.json({ ok: true });
   });
 

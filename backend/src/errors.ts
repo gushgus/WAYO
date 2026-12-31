@@ -3,10 +3,12 @@ import type { ErrorRequestHandler } from "express";
 export class HttpError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  extra: object;
+  constructor(status: number, code: string, message: string, extra = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.extra = extra;
   }
 }
 
@@ -16,7 +18,7 @@ export const errorBody = (code: string, message: string) => ({ code, message, er
 export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err instanceof HttpError) {
-    res.status(err.status).json(errorBody(err.code, err.message));
+    res.status(err.status).json({ ...errorBody(err.code, err.message), ...err.extra });
   } else if (err?.status >= 400 && err?.status < 500) {
     res.status(err.status).json(errorBody("BAD_REQUEST", "요청 형식을 확인해 주세요"));
   } else {

@@ -1,9 +1,9 @@
 // 로그인에 필요한 SQL 은 모두 이 파일에 있다. 팀 schema.sql 의 표나 칸 이름이 다르면 여기만 고친다.
 import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type { Consent } from "./consents.ts";
 import type { GoogleUser } from "./google.ts";
 
 export type User = { id: number; email: string; name: string; role: "user" | "admin"; needsProfile: boolean };
-export type Consent = { type: string; version: string };
 
 const USER = `SELECT u.id, u.email, u.name, u.role, p.user_id IS NULL AS needsProfile
   FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id`;
@@ -18,6 +18,17 @@ export function authRepository(db: Pool) {
   return {
     findById: (id: number) => one("u.id", id),
     findByGoogleSub: (sub: string) => one("u.google_sub", sub),
+
+    async consents(userId: number): Promise<{ type: string; version: string }[]> {
+      const [rows] = await db.execute<RowDataPacket[]>("SELECT consent_type AS type, version FROM user_consents WHERE user_id = ?", [userId]);
+      return rows as { type: string; version: string }[];
+    },
+
+    /** 예전 동의 기록은 남겨 두고 새 판을 더한다. */
+    async addConsents(userId: number, consents: Consent[]) {
+      if (!consents.length) return;
+      await db.query("INSERT INTO user_consents (user_id, consent_type, version) VALUES ? ON DUPLICATE KEY UPDATE version = VALUES(version)", [consents.map(c => [userId, c.type, c.version])]);
+    },
 
     /** 회원과 동의 기록을 함께 저장한다. 같은 계정이 동시에 가입했으면 false. */
     async createUser(g: GoogleUser, consents: Consent[]): Promise<boolean> {

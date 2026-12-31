@@ -22,6 +22,7 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 | `POST /auth/google` | `{ credential, agreed }`. 처음이면 가입, 아니면 로그인. `{ token, isNew, needsProfile }` 와 연장용 쿠키를 준다. 새 계정인데 동의가 없으면 409 `CONSENT_REQUIRED` |
 | `POST /auth/refresh` | 쿠키로 새 `token` 을 받는다. 쿠키도 새것으로 바뀐다 |
 | `POST /auth/logout` | 연장용 쿠키를 지운다. 받은 `token` 은 최대 1시간 뒤 끝난다 |
+| `PUT /me/consents` | `{ agreed: ["privacy"] }`. 바뀐 안내에 다시 동의 |
 | `GET /me` | 계정, 기본 정보(`profile`), 저장 목록, 끝낸 테스트 결과(`tests`), 하던 테스트가 있는지(`inProgress`), 최근에 본 것 5개(`recent`) |
 | `PUT /me/profile` | `{ grade, fields, worry }` 저장 |
 | `DELETE /me` | 탈퇴. 회원의 모든 기록을 지운다 |
@@ -41,6 +42,8 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 추천 순서(`src/self-test/score.ts`): 점수, 고른 관심 분야, 이어지는 프로그램이 있는지, 커리어넷 조회 수. 커리어넷 특성은 직업군 단위라 같은 점수가 많아 한 직업군은 두 개까지만 고른다. 커리어넷 분야와 WAYO 관심 분야의 짝(`src/careers.ts` 의 `FIELDS`)은 초안이라 팀 검토가 필요하다.
 
 학습 환경 태그(`program_env_tags`)는 공고에 적힌 값이 아니라 공고를 읽고 정한 초안이다. `/catalog` 의 `match` 는 최근 테스트의 학습 환경 결과와 태그를 비교한 값이다. 결과가 뚜렷한 기준만 써서 같은 쪽이면 더하고 반대쪽이면 뺀다(`src/env-match.ts`). 점수는 순서를 정하는 데만 쓰고 화면에는 숫자로 보이지 않는다.
+
+약관이나 개인정보 안내를 바꾸면 `src/consents.ts` 에서 그 문서의 `version` 을 올리고, 화면 `src/pages/Auth.tsx` 의 문서와 `CHANGES`(바뀐 점)를 함께 고친다. 예전 판에 동의한 회원은 다시 동의할 때까지 탈퇴와 로그아웃 말고는 403 `CONSENT_REQUIRED`(`missing` 에 다시 물을 것)를 받는다. 예전 동의 기록은 지우지 않는다.
 
 `/config` 와 `/auth` 말고는 모두 `Authorization: Bearer <token>` 이 필요하다. 프로그램의 `applyFrom` 이 `""` 이면 시작일을 모르는 공고, `costWon` 이 `null` 이면 외화이거나 확인이 필요한 비용이다. 분야·학년·이어지는 진로는 공고 표에 없어 `src/programs.ts` 에 손으로 정해 두었다.
 

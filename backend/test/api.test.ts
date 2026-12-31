@@ -80,6 +80,39 @@ test("가입하고, 다시 오면 같은 회원으로 로그인한다", async ()
   assert.equal((await signup("minji")).body.needsProfile, false);
 });
 
+test("안내가 바뀌기 전에 가입한 회원은 바뀐 것만 다시 동의해야 쓸 수 있다", async () => {
+  const old = await signup("early");
+  const mine = { authorization: `Bearer ${old.body.token}` };
+  const [{ id }] = (await db.query<RowDataPacket[]>("SELECT id FROM users WHERE google_sub = 'early'"))[0];
+  const history = async () => (await db.query<RowDataPacket[]>("SELECT CONCAT(consent_type, ' ', version) AS c FROM user_consents WHERE user_id = ? ORDER BY id", [id]))[0].map(r => r.c);
+  assert.equal((await call("GET", "/me", undefined, mine)).status, 200);
+  await db.query("UPDATE user_consents SET version = '2026-12-v1' WHERE user_id = ?", [id]);
+
+  for (const [method, path] of [["GET", "/me"], ["GET", "/catalog"], ["POST", "/test-sessions"], ["PUT", "/me/saved/programs/P001"]]) {
+    const r = await call(method, path, undefined, mine);
+    assert.deepEqual([r.status, r.body.code, r.body.missing], [403, "CONSENT_REQUIRED", ["privacy"]], path);
+  }
+  assert.equal((await call("PUT", "/me/consents", { agreed: ["privacy"] })).status, 401);
+  for (const body of [{}, { agreed: ["terms"] }, { agreed: "privacy" }]) assert.equal((await call("PUT", "/me/consents", body, mine)).status, 400);
+  const again = await Promise.all([1, 2].map(() => call("PUT", "/me/consents", { agreed: ["privacy"] }, mine)));
+  assert.deepEqual(again.map(r => r.status), [200, 200]);
+  assert.equal((await call("GET", "/me", undefined, mine)).status, 200);
+  assert.deepEqual(await history(), ["age_14 2026-12-v1", "terms 2026-12-v1", "privacy 2026-12-v1", "privacy 2026-12-v2"]);
+
+  // 다시 로그인하며 동의한 것도 인정한다. 동의 없이 로그인하면 인정하지 않는다.
+  const forget = () => db.query("DELETE FROM user_consents WHERE user_id = ? AND version = '2026-12-v2'", [id]);
+  await forget();
+  await call("POST", "/auth/google", { credential: "ok:early" });
+  assert.equal((await call("GET", "/me", undefined, mine)).status, 403);
+  await signup("early");
+  assert.equal((await call("GET", "/me", undefined, mine)).status, 200);
+
+  // 동의하지 않고 탈퇴할 수도 있다.
+  await forget();
+  assert.equal((await call("DELETE", "/me", undefined, mine)).status, 200);
+  assert.deepEqual(await history(), []);
+});
+
 test("같은 계정이 동시에 가입해도 회원은 하나다", async () => {
   const before = await count("users");
   const rs = await Promise.all(Array.from({ length: 5 }, () => signup("double")));

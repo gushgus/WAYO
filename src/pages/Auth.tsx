@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, load, signIn, toast, useStore } from "../api";
+import { agreeAgain, api, type ConsentType, load, logout, signIn, toast, useStore } from "../api";
 import { Friend } from "../art";
 import { FIELDS, GRADES, WORRIES } from "../types";
 import { Back, Screen, Sheet } from "../ui";
+import { Leave } from "./My";
 
 const DOCS = { terms: "서비스 이용약관", privacy: "개인정보 수집과 이용" };
 const TERMS = [
@@ -21,14 +22,93 @@ const PRIVACY = [
 ];
 declare const google: any;
 
+const ALL: ConsentType[] = ["age_14", "terms", "privacy"];
+const LABELS: Record<ConsentType, string> = { age_14: "만 14세 이상이에요 (필수)", terms: "서비스 이용약관 동의 (필수)", privacy: "개인정보 수집과 이용 동의 (필수)" };
+/** 다시 동의받을 때 보여주는 바뀐 점. 백엔드 consents.ts 의 판을 올릴 때 함께 고친다. */
+const CHANGES: Partial<Record<ConsentType, string>> = {
+  privacy: "모으는 정보에 활동 기록이 더해졌어요. 본 직업·전공·프로그램과 신청 페이지를 연 기록이에요. 마이의 ‘최근에 본 것’을 보여줄 때 써요.",
+};
+
+function Consents({ title, types, checked, onChange }: { title: string; types: ConsentType[]; checked: ConsentType[]; onChange: (next: ConsentType[]) => void }) {
+  const [doc, setDoc] = useState<keyof typeof DOCS | "">("");
+  return (
+    <>
+      <section className="win">
+        <div className="win-bar bar-yellow"><h2 className="jua text-sm">{title}</h2></div>
+        <ul className="px-4 py-2">
+          {types.map(t => {
+            const doc = t === "age_14" ? null : t;
+            return (
+              <li key={t} className="flex items-center">
+                <label className="flex min-h-12 flex-1 items-center gap-3 text-sm">
+                  <input type="checkbox" className="size-6 accent-[#2c4a9e]" checked={checked.includes(t)} onChange={e => onChange(e.target.checked ? [...checked, t] : checked.filter(x => x !== t))} />
+                  {LABELS[t]}
+                </label>
+                {doc && <button type="button" className="min-h-11 px-2 text-xs underline" onClick={() => setDoc(doc)}>보기</button>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      {doc && (
+        <Sheet title={DOCS[doc]} onClose={() => setDoc("")}>
+          <p className="rounded-xl bg-[#fff5bd] px-4 py-3 text-[13px] leading-6">지금은 자리를 보여주는 예시 글이에요. 실제 내용으로 바꿔야 해요.</p>
+          {doc === "terms"
+            ? TERMS.map(([h, p]) => <section key={h} className="mt-2"><h3 className="jua">{h}</h3><p className="text-sm leading-7">{p}</p></section>)
+            : <dl>{PRIVACY.map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[92px_1fr] gap-2 border-b-2 border-dashed border-[#a9d0f5] py-3 text-sm last:border-0">
+                  <dt className="jua">{k}</dt>
+                  <dd className="leading-7 whitespace-pre-line">{v}{k === "보관 기간" && <span className="tag tag-pink ml-2">확인 필요</span>}</dd>
+                </div>))}</dl>}
+          <button type="button" className="btn btn-yellow mt-3" onClick={() => setDoc("")}>다 읽었어요</button>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** 안내가 바뀐 뒤 처음 들어온 회원에게 원래 화면 대신 보여준다. */
+export function ConsentAgain({ types }: { types: ConsentType[] }) {
+  const [checked, setChecked] = useState<ConsentType[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  async function submit() {
+    if (types.some(t => !checked.includes(t))) return toast("필수 항목에 모두 동의해 주세요");
+    setBusy(true);
+    try {
+      await agreeAgain(checked);
+    } catch (e) {
+      toast((e as Error).message);
+      setBusy(false);
+    }
+  }
+  const changes = types.flatMap(t => CHANGES[t] ?? []);
+  return (
+    <Screen plain>
+      <div className="mt-6 flex flex-col items-center gap-3 text-center">
+        <Friend name="cloud" height={110} />
+        <h1 className="title text-[42px]">안내가<br />바뀌었어요</h1>
+        <p className="text-sm">확인하고 동의하면 이어서 쓸 수 있어요. 지금까지의 기록은 그대로 있어요.</p>
+      </div>
+      {changes.length > 0 && <div className="card !bg-[#fff5bd] p-4 text-sm leading-7"><h2 className="jua">바뀐 점</h2>{changes.map(c => <p key={c}>{c}</p>)}</div>}
+      <Consents title="다시 확인해요" types={types} checked={checked} onChange={setChecked} />
+      <button type="button" className="btn btn-yellow" disabled={busy} onClick={submit}>동의하고 계속하기</button>
+      <div className="flex justify-center gap-6 text-xs">
+        <button type="button" className="min-h-11 underline" onClick={logout}>로그아웃</button>
+        <button type="button" className="min-h-11 underline" onClick={() => setLeaving(true)}>동의하지 않고 탈퇴하기</button>
+      </div>
+      {leaving && <Leave onClose={() => setLeaving(false)} />}
+    </Screen>
+  );
+}
+
 export function Login() {
   const navigate = useNavigate();
-  const [checks, setChecks] = useState([false, false, false]);
-  const [doc, setDoc] = useState<keyof typeof DOCS | "">("");
+  const [checked, setChecked] = useState<ConsentType[]>([]);
   const [clientId, setClientId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const button = useRef<HTMLDivElement>(null);
-  const agreed = checks.every(Boolean);
+  const agreed = checked.length === ALL.length;
   const { token } = useStore();
 
   useEffect(() => { api<{ googleClientId: string }>("/config").then(c => setClientId(c.googleClientId)).catch(e => toast(e.message)); }, []);
@@ -61,12 +141,6 @@ export function Login() {
     document.head.appendChild(s);
   }, [clientId, agreed]);
 
-  const rows = [
-    { label: "만 14세 이상이에요 (필수)" },
-    { label: "서비스 이용약관 동의 (필수)", doc: "terms" as const },
-    { label: "개인정보 수집과 이용 동의 (필수)", doc: "privacy" as const },
-  ];
-
   return (
     <Screen plain>
       <Back />
@@ -82,33 +156,7 @@ export function Login() {
             <b className="text-[#4285f4]">G</b>{clientId === "" ? "체험 계정으로 시작하기" : "구글로 로그인하기"}
           </button>}
       {clientId === "" && <p className="-mt-2 text-center text-xs">구글 로그인을 연결하기 전이라 체험 계정으로 들어가요.</p>}
-      <section className="win">
-        <div className="win-bar bar-yellow"><h2 className="jua text-sm">시작하기 전에 확인해요</h2></div>
-        <ul className="px-4 py-2">
-          {rows.map((r, i) => (
-            <li key={r.label} className="flex items-center">
-              <label className="flex min-h-12 flex-1 items-center gap-3 text-sm">
-                <input type="checkbox" className="size-6 accent-[#2c4a9e]" checked={checks[i]} onChange={e => setChecks(checks.map((c, j) => (j === i ? e.target.checked : c)))} />
-                {r.label}
-              </label>
-              {r.doc && <button type="button" className="min-h-11 px-2 text-xs underline" onClick={() => setDoc(r.doc)}>보기</button>}
-            </li>
-          ))}
-        </ul>
-      </section>
-      {doc && (
-        <Sheet title={DOCS[doc]} onClose={() => setDoc("")}>
-          <p className="rounded-xl bg-[#fff5bd] px-4 py-3 text-[13px] leading-6">지금은 자리를 보여주는 예시 글이에요. 실제 내용으로 바꿔야 해요.</p>
-          {doc === "terms"
-            ? TERMS.map(([h, p]) => <section key={h} className="mt-2"><h3 className="jua">{h}</h3><p className="text-sm leading-7">{p}</p></section>)
-            : <dl>{PRIVACY.map(([k, v]) => (
-                <div key={k} className="grid grid-cols-[92px_1fr] gap-2 border-b-2 border-dashed border-[#a9d0f5] py-3 text-sm last:border-0">
-                  <dt className="jua">{k}</dt>
-                  <dd className="leading-7 whitespace-pre-line">{v}{k === "보관 기간" && <span className="tag tag-pink ml-2">확인 필요</span>}</dd>
-                </div>))}</dl>}
-          <button type="button" className="btn btn-yellow mt-3" onClick={() => setDoc("")}>다 읽었어요</button>
-        </Sheet>
-      )}
+      <Consents title="시작하기 전에 확인해요" types={ALL} checked={checked} onChange={setChecked} />
     </Screen>
   );
 }

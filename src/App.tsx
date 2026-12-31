@@ -7,6 +7,7 @@ import {
   useLocation,
 } from "react-router";
 import { load, useStore } from "./api";
+import { ConsentAgain } from "./pages/Auth";
 import { Notice, Screen } from "./ui";
 
 export default function App() {
@@ -31,12 +32,13 @@ export default function App() {
 
 /** 로그인해야 보이는 화면의 틀: 내 정보와 자료를 한 번 읽어 둔다. */
 export function Private() {
-  const { token, data, error, exit } = useStore();
+  const { token, data, error, exit, consent } = useStore();
   const { pathname } = useLocation();
   useEffect(() => {
-    if (token && !data) void load();
-  }, [token, data]);
+    if (token && !data && !consent.length) void load();
+  }, [token, data, consent]);
   if (!token) return <Navigate to={exit} replace />;
+  if (consent.length) return <ConsentAgain types={consent} />;
   if (!data)
     return (
       <Screen plain>

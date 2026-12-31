@@ -1,22 +1,13 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, signOut, toast, useStore } from "../api";
+import { api, logout, signOut, toast, useStore } from "../api";
 import { Friend } from "../art";
 import { H2, ProgramCard, Row, Screen, Sheet } from "../ui";
 
 const TABS = [["careers", "직업과 전공"], ["programs", "프로그램"]] as const;
 
-export default function My() {
-  const { profile, saved, tests, recent = [], careers, programs } = useStore().data!;
-  const [params, setParams] = useSearchParams();
-  const tab = TABS.find(t => t[0] === params.get("tab"))?.[0] ?? "careers";
-  const [leaving, setLeaving] = useState(false);
+export function Leave({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
-
-  async function logout() {
-    try { await api("/auth/logout", "POST"); } catch { /* 이미 끊긴 로그인도 화면에서는 나간다 */ }
-    signOut("/");
-  }
   async function remove() {
     setBusy(true);
     try {
@@ -28,6 +19,20 @@ export default function My() {
       setBusy(false);
     }
   }
+  return (
+    <Sheet title="정말 탈퇴할까요?" onClose={onClose}>
+      <p className="text-sm leading-7">기본 정보, 테스트 결과, 저장 목록, 활동 기록이 모두 지워지고 되돌릴 수 없어요.</p>
+      <button type="button" className="btn !bg-pink" disabled={busy} onClick={remove}>모두 지우고 탈퇴하기</button>
+      <button type="button" className="btn" onClick={onClose}>계속 이용하기</button>
+    </Sheet>
+  );
+}
+
+export default function My() {
+  const { profile, saved, tests, recent = [], careers, programs } = useStore().data!;
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find(t => t[0] === params.get("tab"))?.[0] ?? "careers";
+  const [leaving, setLeaving] = useState(false);
 
   return (
     <Screen tab="/my">
@@ -70,13 +75,7 @@ export default function My() {
         <button type="button" className="min-h-11 underline" onClick={logout}>로그아웃</button>
         <button type="button" className="min-h-11 underline" onClick={() => setLeaving(true)}>탈퇴하기</button>
       </div>
-      {leaving && (
-        <Sheet title="정말 탈퇴할까요?" onClose={() => setLeaving(false)}>
-          <p className="text-sm leading-7">기본 정보, 테스트 결과, 저장 목록, 활동 기록이 모두 지워지고 되돌릴 수 없어요.</p>
-          <button type="button" className="btn !bg-pink" disabled={busy} onClick={remove}>모두 지우고 탈퇴하기</button>
-          <button type="button" className="btn" onClick={() => setLeaving(false)}>계속 이용하기</button>
-        </Sheet>
-      )}
+      {leaving && <Leave onClose={() => setLeaving(false)} />}
     </Screen>
   );
 }
