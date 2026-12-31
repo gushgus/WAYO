@@ -1,17 +1,21 @@
 import { Link } from "react-router";
-import { useStore } from "../api";
+import { useGet, useStore } from "../api";
 import { Folder, Friend, IconArt } from "../art";
-import { H2, Save, Screen, Win } from "../ui";
+import type { Program } from "../types";
+import { H2, Loading, ProgramCard, Save, Screen, Win } from "../ui";
 
 export default function Dashboard() {
-  const { careers, tests, inProgress, saved } = useStore().data!;
+  const { careers, programs, tests, inProgress, saved } = useStore().data!;
   const result = tests[0]?.result;
   const next = result && !inProgress
     ? { title: <>나를 알아봤으니<br />길을 구경해 볼까요?</>, text: "테스트 결과와 이어지는 직업과 전공을 모아 뒀어요.", to: "/careers", button: "추천 진로 보기" }
     : inProgress
       ? { title: <>하던 테스트를<br />이어서 해볼까요?</>, text: "지금까지 고른 답은 저장되어 있어요.", to: "/test/play", button: "이어서 하기" }
       : { title: <>먼저 나를<br />알아볼까요?</>, text: "다섯 가지 영역을 살펴보면 이어지는 진로를 보여드려요.", to: "/test", button: "나 알아보기" };
-  const recent = saved.careers.slice(0, 2).map(id => careers.find(c => c.id === id)!).filter(Boolean);
+  const recent = [
+    ...saved.careers.slice(0, 2).flatMap(id => careers.find(c => c.id === id) ?? []).map(c => ({ ...c, to: `/careers/${c.id}`, label: c.kind === "job" ? "직업" : "전공" })),
+    ...saved.programs.slice(0, 2).flatMap(id => programs.find(p => p.id === id) ?? []).map(p => ({ ...p, to: `/programs/${p.id}`, label: "프로그램" })),
+  ];
 
   return (
     <Screen tab="/home">
@@ -45,6 +49,7 @@ export default function Dashboard() {
             );
           })}
           {!result.recommendations.length && <p className="card p-4 text-sm">딱 이어지는 진로를 아직 못 골랐어요. <Link to="/careers" className="underline">전체 진로를 둘러보세요.</Link></p>}
+          <Fitting />
         </>
       )}
 
@@ -52,16 +57,28 @@ export default function Dashboard() {
         <>
           <H2>최근 저장했어요</H2>
           <div className="grid grid-cols-2 gap-2">
-            {recent.map((c, i) => (
-              <Link key={c.id} to={`/careers/${c.id}`} className={`card p-3 ${i ? "!bg-sky" : "!bg-[#fff5bd]"}`}>
-                <IconArt name={c.icon} />
-                <span className="mt-2 block text-xs">{c.kind === "job" ? "직업" : "전공"}</span>
-                <strong className="jua font-normal">{c.name}</strong>
+            {recent.map((x, i) => (
+              <Link key={x.to} to={x.to} className={`card p-3 ${i % 3 ? "!bg-sky" : "!bg-[#fff5bd]"}`}>
+                <IconArt name={x.icon} />
+                <span className="mt-2 block text-xs">{x.label}</span>
+                <strong className="jua font-normal">{x.name}</strong>
               </Link>
             ))}
           </div>
         </>
       )}
     </Screen>
+  );
+}
+
+function Fitting() {
+  const { data, error, retry } = useGet<{ items: (Program & { reasons: string[] })[] }>("/me/program-recommendations");
+  return (
+    <>
+      <H2 aside={<Link to="/programs" className="underline">경험 더 찾기</Link>}>지금 해볼 수 있는 경험</H2>
+      {!data ? <Loading error={error} retry={retry} />
+        : data.items.length ? data.items.slice(0, 2).map(p => <ProgramCard key={p.id} program={p} reason={`${p.reasons.join(". ")}.`} />)
+        : <p className="card p-4 text-sm">지금 신청할 수 있는 것 가운데 딱 이어지는 경험은 아직 없어요.</p>}
+    </>
   );
 }
