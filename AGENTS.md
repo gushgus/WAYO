@@ -21,3 +21,5 @@ WAYO: 중·고등학생용 진로 탐색 서비스. 휴대폰 웹 중심이고, 
 로그인: GOOGLE_CLIENT_ID 값이 없으면 체험 계정, 있으면 구글 로그인만 열린다(구글 로그인은 실제 키로 확인한 적 없음).
 
 feat/careernet-import 브랜치: 커리어넷 직업·전공을 MySQL 에 저장하는 scripts/careernet (npm run careernet). 앱 화면과 회원 정보는 아직 MySQL 을 쓰지 않는다. 특성 값은 팀 검토 전 초안.
+
+연결표: schema.mysql.sql(traits, career_traits.weight), program_links.sql(프로그램 youth_opportunities P001~P020 연결, 프로그램 데이터는 팀원 것). 직업·학습 환경 연결은 초안.

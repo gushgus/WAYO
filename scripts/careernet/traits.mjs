@@ -24,11 +24,14 @@ const MAP = new Map(Object.entries(GROUPS).flatMap(([traits, names]) => names.ma
 export const hasGroup = name => MAP.has(key(name));
 
 export function jobTraits(aptitName) {
-  return (MAP.get(key(aptitName)) ?? []).map(id => {
+  const ids = MAP.get(key(aptitName)) ?? [];
+  return ids.map(id => {
     const interest = INTEREST[id];
+    // 같은 종류 안에서 앞에 적은 것이 대표(3), 뒤는 2.
+    const weight = ids.filter(x => Boolean(INTEREST[x]) === Boolean(interest)).indexOf(id) === 0 ? 3 : 2;
     return interest
-      ? { type: "interest", trait: interest, reason: `‘${interest}’ 활동을 좋아하는 사람이 살펴볼 만한 ${aptitName} 직업이에요.` }
-      : { type: "strength", trait: STRENGTH[id], reason: `‘${STRENGTH[id]}’을 살릴 수 있는 ${aptitName} 직업이에요.` };
+      ? { type: "interest", trait: interest, weight, reason: `‘${interest}’ 활동을 좋아하는 사람이 살펴볼 만한 ${aptitName} 직업이에요.` }
+      : { type: "strength", trait: STRENGTH[id], weight, reason: `‘${STRENGTH[id]}’을 살릴 수 있는 ${aptitName} 직업이에요.` };
   });
 }
 
@@ -40,8 +43,8 @@ export function majorTraits(jobs) {
     count.set(k, (count.get(k) ?? 0) + 1);
   }
   const sorted = [...count].sort((a, b) => b[1] - a[1]).map(([k]) => k.split("|"));
-  return ["interest", "strength"].flatMap(type => sorted.filter(x => x[0] === type).slice(0, 2).map(([, trait]) => ({
-    type, trait,
+  return ["interest", "strength"].flatMap(type => sorted.filter(x => x[0] === type).slice(0, 2).map(([, trait], i) => ({
+    type, trait, weight: i ? 2 : 3,
     reason: type === "interest" ? `관련 직업에 ‘${trait}’ 관심과 이어지는 일이 있어요.` : `관련 직업에서 ‘${trait}’을 살릴 수 있어요.`,
   })));
 }
