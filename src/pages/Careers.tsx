@@ -1,10 +1,9 @@
-import { Search } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useCareer, useStore, useView } from "../api";
 import { Cloud, Friend, IconArt } from "../art";
 import type { Career } from "../types";
-import { Back, H2, Notice, ProgramCard, Row, Save, Screen, Win } from "../ui";
+import { Back, H2, Notice, ProgramCard, Row, Save, Screen, SearchBox, Win } from "../ui";
 
 const PAGE = 20;
 
@@ -66,10 +65,7 @@ export function CareerList() {
       )}
 
       <H2 aside={`${all.length}개`}>전체 보기</H2>
-      <label className="card flex min-h-12 items-center gap-2 px-3">
-        <Search size={18} aria-hidden="true" />
-        <input type="search" value={word} onChange={e => set(kind, field, e.target.value)} aria-label={`${kind === "job" ? "직업" : "전공"} 검색`} placeholder={kind === "job" ? "직업 이름이나 하는 일" : "전공 이름이나 배우는 것"} className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" />
-      </label>
+      <SearchBox value={word} onChange={q => set(kind, field, q)} label={`${kind === "job" ? "직업" : "전공"} 검색`} placeholder={kind === "job" ? "직업 이름이나 하는 일" : "전공 이름이나 배우는 것"} />
       <div className="flex flex-wrap gap-2">{fields.map(f => <button key={f} type="button" aria-pressed={field === f} onClick={() => set(kind, f)} className="chip">{f}</button>)}</div>
       {!all.length && <p className="card p-4 text-sm">찾는 것이 없어요. 검색어를 줄이거나 분야를 ‘전체’로 바꿔 보세요.</p>}
       {all.length > 0 && <ul className="card px-3">

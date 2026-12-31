@@ -5,10 +5,11 @@ import {
   Compass,
   Heart,
   House,
+  Search,
   Star,
   User,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import { toggleSaved, useStore } from "./api";
 import { IconArt } from "./art";
@@ -279,5 +280,41 @@ export function Notice({
       <h1 className="title text-4xl">{title}</h1>
       {children}
     </div>
+  );
+}
+
+/** 주소(?q=)는 한 박자 늦게 바뀐다. 그 값을 바로 입력칸에 쓰면 한글 조합이 끊겨서, 치는 동안에는 입력칸이 자기 값을 갖는다. */
+export function SearchBox({
+  value,
+  onChange,
+  label,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  placeholder: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(value);
+  useEffect(() => {
+    if (document.activeElement !== ref.current) setText(value);
+  }, [value]);
+  return (
+    <label className="card flex min-h-12 items-center gap-2 px-3">
+      <Search size={18} aria-hidden="true" />
+      <input
+        ref={ref}
+        type="search"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(e.target.value);
+        }}
+        aria-label={label}
+        placeholder={placeholder}
+        className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none"
+      />
+    </label>
   );
 }

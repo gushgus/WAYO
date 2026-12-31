@@ -1,9 +1,9 @@
-import { ExternalLink, Search } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { toast, track, useStore, useView } from "../api";
 import { Cloud, IconArt } from "../art";
-import { Back, H2, md, Notice, ProgramCard, Row, Save, Screen, Sheet, status, Win } from "../ui";
+import { Back, H2, md, Notice, ProgramCard, Row, Save, Screen, SearchBox, Sheet, status, Win } from "../ui";
 import { Stars } from "./Careers";
 
 const FILTERS = {
@@ -47,10 +47,7 @@ export function ProgramList() {
   return (
     <Screen tab="/programs">
       <h1 className="title text-[42px]">직접 해볼 수 있는<br />경험을 찾아요</h1>
-      <label className="card flex min-h-12 items-center gap-2 px-3">
-        <Search size={18} aria-hidden="true" />
-        <input type="search" value={word} onChange={e => set("q", e.target.value)} aria-label="프로그램 검색" placeholder="프로그램이나 기관 이름" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" />
-      </label>
+      <SearchBox value={word} onChange={q => set("q", q)} label="프로그램 검색" placeholder="프로그램이나 기관 이름" />
       <div className="flex flex-wrap gap-2">
         {(Object.keys(FILTERS) as Key[]).map(k => <button key={k} type="button" aria-pressed={!!value(k)} onClick={() => setSheet(k)} className="chip">{value(k) || FILTERS[k].label} ▾</button>)}
       </div>
