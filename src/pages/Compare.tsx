@@ -1,4 +1,4 @@
-import { Check, ExternalLink } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useStore } from "../api";
@@ -10,7 +10,6 @@ const KEY = "wayo-countries";
 const ROWS = ["교육 방식", "학습 환경", "대표 분야", "언어", "1년 학비", "생활비", "지원 조건", "기간", "학기 시작", "비자", "장학금"];
 /** 일부 자료에만 있어서, 값이 있을 때만 보이는 항목 */
 const EXTRA_ROWS = ["국내 학력 인정"];
-const DAAD = "https://www.daad-korea.org/ko/study-and-research-in-germany/studying-in-germany/planning/undergraduate/";
 const CHECKED_AT = "2026.12.29";
 
 export function Compare() {
@@ -97,8 +96,8 @@ export function Compare() {
       {ids.includes("de") && (
         <section className="card flex flex-col gap-2 !bg-[#fff5bd] p-3">
           <h2 className="jua text-sm">직업계고 학생이라면</h2>
-          <p className="text-[13px] leading-6">독일은 직업계고의 지원 조건이 달라요. 지원하기 전에 꼭 확인해 보세요.</p>
-          <a href={DAAD} target="_blank" rel="noreferrer" className="btn !min-h-12 !text-base">독일 지원 조건 확인하기<ExternalLink size={16} aria-hidden="true" /></a>
+          {/* DAAD 는 2026.12 사이버 공격 뒤 사이트를 닫았다. 다시 열리면 지원 조건 링크를 되살린다. */}
+          <p className="text-[13px] leading-6">독일은 직업계고의 지원 조건이 달라요. 지금 DAAD 사이트가 점검 중이라, 지원 조건은 대학에 직접 확인해 주세요.</p>
         </section>
       )}
       <p className="text-center text-xs leading-6 opacity-75">학교와 전공마다 다를 수 있어요<br />정보 확인 날짜 {CHECKED_AT}</p>
