@@ -204,6 +204,25 @@ export function useView(type: keyof Saved, id?: string) {
   }, [type, id]);
 }
 
+/** 화면을 열 때마다 새로 받는다. path 가 바뀌면 다시 받고, 받는 동안 data 는 비어 있다. */
+export function useGet<T>(path: string) {
+  const [got, setGot] = useState<{ path: string; data?: T; error?: string }>();
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setGot(undefined);
+    api<T>(path).then(
+      (data) => alive && setGot({ path, data }),
+      (e) => alive && setGot({ path, error: (e as Error).message }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [path, tries]);
+  const mine = got?.path === path ? got : undefined;
+  return { data: mine?.data, error: mine?.error ?? "", retry: () => setTries((n) => n + 1) };
+}
+
 /** 목록에는 진로의 긴 내용이 없을 수 있다. 그럴 때 상세를 따로 받아 온다. */
 export function useCareer(career?: Career) {
   const [detail, setDetail] = useState<Career>();

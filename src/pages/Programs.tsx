@@ -1,23 +1,34 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { toast, track, useSimilar, useStore, useView } from "../api";
+import { toast, track, useGet, useSimilar, useStore, useView } from "../api";
 import { Cloud, IconArt } from "../art";
-import { Back, H2, md, Notice, ProgramCard, Row, Save, Screen, SearchBox, Sheet, status, Win } from "../ui";
+import { FIELDS, type Program } from "../types";
+import { Back, H2, Loading, md, Notice, ProgramCard, Row, Save, Screen, SearchBox, Sheet, status, Win } from "../ui";
 import { Stars } from "./Careers";
 
-const FILTERS = {
-  field: { label: "분야", options: ["기술", "디자인", "음악"] },
-  target: { label: "대상", options: ["중학생", "고등학생"] },
-  cost: { label: "비용", options: ["무료", "5만 원 이하"] },
-  mode: { label: "방식", options: ["온라인", "오프라인"] },
-};
-type Key = keyof typeof FILTERS;
+const STATUS = { open: "신청 받는 중", soon: "신청 시작 전", closed: "신청 마감" };
 const ENV_LABELS = ["혼자 / 함께", "개념 / 실습", "안내 / 자율", "다양하게 / 깊게"];
+const KEYS = ["field", "status", "target", "category", "country", "cost", "mode"] as const;
+type Key = (typeof KEYS)[number];
+const LABELS: Record<Key, string> = { field: "분야", status: "모집 상태", target: "대상", category: "종류", country: "나라", cost: "비용", mode: "방식" };
+
+/** 분야는 백엔드의 프로그램 분야 전부, 종류와 나라는 지금 있는 프로그램에서 고른다. */
+function options(programs: Program[]): Record<Key, string[]> {
+  const found = (key: "category" | "country") => [...new Set(programs.map(p => p[key]))].sort((a, b) => a.localeCompare(b, "ko"));
+  return {
+    field: [...FIELDS.filter(f => f !== "아직 모르겠어요"), "여러 분야"],
+    status: Object.values(STATUS),
+    target: ["중학생", "고등학생"],
+    category: found("category"),
+    country: found("country"),
+    cost: ["무료", "5만 원 이하"],
+    mode: ["온라인", "오프라인"],
+  };
+}
 
 export function ProgramList() {
-  const { programs, today, data } = useProgramData();
-  const { careers, tests } = useStore().data!;
+  const { programs, today, profile, tests } = useStore().data!;
   const explore = tests[0]?.result.explore;
   const [params, setParams] = useSearchParams();
   const [sheet, setSheet] = useState<Key | "">("");
@@ -32,31 +43,34 @@ export function ProgramList() {
   const canMatch = programs.some(p => p.match);
   const byMatch = canMatch && params.get("sort") !== "deadline";
   const list = programs.filter(p =>
-    (!word || `${p.name} ${p.org} ${p.category}`.includes(word.trim()))
+    (!word || `${p.name} ${p.org} ${p.category}`.toLowerCase().includes(word.trim().toLowerCase()))
     && (!value("field") || p.field === value("field"))
+    && (!value("status") || STATUS[status(p, today)] === value("status"))
     && (!value("target") || p.grades.some(g => g.startsWith(value("target")[0])))
+    && (!value("category") || p.category === value("category"))
+    && (!value("country") || p.country === value("country"))
     && (!value("cost") || (p.costWon !== null && p.costWon <= (value("cost") === "무료" ? 0 : 50000)))
     && (!value("mode") || p.online === (value("mode") === "온라인")))
     .sort((a, b) => Number(status(a, today) === "closed") - Number(status(b, today) === "closed")
-      || (byMatch ? Number(b.grades.includes(data.grade)) - Number(a.grades.includes(data.grade)) || (b.match?.score ?? 0) - (a.match?.score ?? 0) : 0)
+      || (byMatch ? Number(b.grades.includes(profile.grade)) - Number(a.grades.includes(profile.grade)) || (b.match?.score ?? 0) - (a.match?.score ?? 0) : 0)
       || a.applyTo.localeCompare(b.applyTo));
   const filtering = [...params.keys()].some(k => k !== "sort");
-  const fitting = programs.filter(p => status(p, today) === "open" && data.grade && p.grades.includes(data.grade)
-    && p.careers.some(id => data.recommended.includes(id))).slice(0, 2);
+  const clear = () => setParams(params.has("sort") ? { sort: params.get("sort")! } : {}, { replace: true });
 
   return (
     <Screen tab="/programs">
       <h1 className="title text-[42px]">직접 해볼 수 있는<br />경험을 찾아요</h1>
       <SearchBox value={word} onChange={q => set("q", q)} label="프로그램 검색" placeholder="프로그램이나 기관 이름" />
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(FILTERS) as Key[]).map(k => <button key={k} type="button" aria-pressed={!!value(k)} onClick={() => setSheet(k)} className="chip">{value(k) || FILTERS[k].label} ▾</button>)}
+        {KEYS.map(k => <button key={k} type="button" aria-pressed={!!value(k)} onClick={() => setSheet(k)} className="chip">{value(k) || LABELS[k]} ▾</button>)}
+        {filtering && <button type="button" className="min-h-11 px-2 text-xs underline" onClick={clear}>조건 지우기</button>}
       </div>
 
-      {!filtering && fitting.length > 0 && (
+      {!filtering && (
         <>
           <H2>나에게 이어지는 경험</H2>
           {explore && <p className="card !bg-[#fff5bd] p-3 text-[13px]">이번에 해 볼 일: {explore.next}</p>}
-          {fitting.map(p => <ProgramCard key={p.id} program={p} reason={`추천 진로 ‘${careers.find(c => p.careers.includes(c.id) && data.recommended.includes(c.id))!.name}’와 이어지는 활동이에요.`} />)}
+          <Fitting />
         </>
       )}
 
@@ -74,24 +88,28 @@ export function ProgramList() {
       {!list.length && (
         <Notice title="조건에 맞는 것이 없어요">
           <p className="text-sm">검색어나 조건을 줄여 보세요.</p>
-          <button type="button" className="btn btn-yellow" onClick={() => setParams({}, { replace: true })}>조건 모두 지우기</button>
+          <button type="button" className="btn btn-yellow" onClick={clear}>조건 모두 지우기</button>
         </Notice>
       )}
       <p className="text-center text-xs opacity-75">{programs.some(p => p.url) ? "신청 전에 공식 페이지에서 다시 확인해 주세요" : "화면 속 기관, 금액, 날짜는 예시예요"}</p>
 
       {sheet && (
-        <Sheet title={`${FILTERS[sheet].label} 고르기`} onClose={() => setSheet("")}>
-          {["", ...FILTERS[sheet].options].map(o => <button key={o} type="button" aria-pressed={value(sheet) === o} className="pick" onClick={() => { set(sheet, o); setSheet(""); }}>{o || "전체"}</button>)}
+        <Sheet title={`${LABELS[sheet]} 고르기`} onClose={() => setSheet("")}>
+          {["", ...options(programs)[sheet]].map(o => <button key={o} type="button" aria-pressed={value(sheet) === o} className="pick" onClick={() => { set(sheet, o); setSheet(""); }}>{o || "전체"}</button>)}
         </Sheet>
       )}
     </Screen>
   );
 }
 
-function useProgramData() {
-  const { programs, today, profile, tests } = useStore().data!;
-  const result = tests[0]?.result;
-  return { programs, today, data: { grade: profile.grade, recommended: result ? [...result.recommendations, ...result.surprise].map(r => r.id) : [] } };
+/** 학년, 추천 진로, 학습 방식을 보고 백엔드가 고른 프로그램과 그 이유 */
+function Fitting() {
+  const tested = useStore().data!.tests.length > 0;
+  const { data, error, retry } = useGet<{ items: (Program & { reasons: string[] })[] }>("/me/program-recommendations");
+  if (!tested) return <p className="card p-4 text-sm">나 알아보기를 마치면 추천 이유와 함께 보여드려요. <Link to="/test" className="underline">테스트하러 가기</Link></p>;
+  if (!data) return <Loading error={error} retry={retry} />;
+  if (!data.items.length) return <p className="card p-4 text-sm">지금 신청할 수 있는 것 가운데 딱 이어지는 경험은 아직 없어요. 아래에서 둘러보세요.</p>;
+  return data.items.map(p => <ProgramCard key={p.id} program={p} reason={`${p.reasons.join(". ")}.`} />);
 }
 
 export function ProgramDetail() {

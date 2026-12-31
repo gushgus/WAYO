@@ -128,7 +128,7 @@ export function Login() {
   }
 
   useEffect(() => {
-    if (!clientId || !agreed) return;
+    if (!clientId) return;
     const render = () => {
       google.accounts.id.initialize({ client_id: clientId, callback: (r: { credential: string }) => finish("/auth/google", { credential: r.credential, agreed: true }) });
       google.accounts.id.renderButton(button.current, { theme: "outline", size: "large", shape: "pill", width: Math.min(400, button.current!.offsetWidth), text: "signin_with", locale: "ko" });
@@ -139,7 +139,7 @@ export function Login() {
     s.onload = render;
     s.onerror = () => toast("구글 로그인을 불러오지 못했어요");
     document.head.appendChild(s);
-  }, [clientId, agreed]);
+  }, [clientId]);
 
   return (
     <Screen plain>
@@ -149,8 +149,11 @@ export function Login() {
         <h1 className="title text-[44px]">같이 길을<br />찾아볼까요?</h1>
         <p className="text-sm">결과와 저장한 진로를 모아 둘 계정을 만들어요.</p>
       </div>
-      {clientId && agreed
-        ? <div ref={button} className="flex min-h-14 w-full justify-center" />
+      {clientId
+        ? <div className="relative w-full">
+            <div ref={button} inert={!agreed} className="flex min-h-14 w-full justify-center" />
+            {!agreed && <button type="button" aria-label="구글로 로그인하기" className="absolute inset-0 w-full cursor-pointer" onClick={() => toast("필수 항목에 모두 동의해 주세요")} />}
+          </div>
         : <button type="button" className="btn btn-yellow !bg-white !bg-none" disabled={busy || clientId === null}
             onClick={() => (!agreed ? toast("필수 항목에 모두 동의해 주세요") : finish("/auth/demo", { agreed: true }))}>
             <b className="text-[#4285f4]">G</b>{clientId === "" ? "체험 계정으로 시작하기" : "구글로 로그인하기"}
