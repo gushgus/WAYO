@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, logout, signOut, toast, useStore } from "../api";
 import { Friend } from "../art";
-import { H2, ProgramCard, Row, Screen, Sheet } from "../ui";
+import type { Ranked, Result, TestRow } from "../types";
+import { H2, ProgramCard, Row, Screen, Sheet, Win } from "../ui";
 
 const TABS = [["careers", "직업과 전공"], ["programs", "프로그램"]] as const;
 
@@ -25,6 +26,57 @@ export function Leave({ onClose }: { onClose: () => void }) {
       <button type="button" className="btn !bg-pink" disabled={busy} onClick={remove}>모두 지우고 탈퇴하기</button>
       <button type="button" className="btn" onClick={onClose}>계속 이용하기</button>
     </Sheet>
+  );
+}
+
+const day = (t: TestRow) => new Date(t.completed_at).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+
+const top = (r: Ranked) => r.top.map(id => r.all.find(x => x.id === id)!.label).join(", ") || r.note;
+/** 영역마다 결과 화면에 나온 말을 그대로 견준다. */
+const AREA_TEXT: [string, (r: Result) => string][] = [
+  ["흥미", r => top(r.interest)],
+  ["강점", r => top(r.strength)],
+  ["가치관", r => r.values.map(v => v.label).join(", ")],
+  ["학습 환경", r => r.env.map(e => e.label === "둘 다" ? `${e.left}·${e.right} 둘 다` : e.label).join(", ")],
+  ["탐색 성향", r => r.explore.state],
+];
+
+/** 가장 최근 결과와 예전 결과 하나를 나란히 본다. tests 는 최근 것이 먼저다. */
+function Changes({ tests }: { tests: TestRow[] }) {
+  const [now, ...past] = tests;
+  const [id, setId] = useState(past[0].id);
+  const before = past.find(t => t.id === id) ?? past[0];
+  // 같은 날 두 번 본 결과는 시각까지 보여야 구별된다.
+  const name = (t: TestRow) => tests.filter(x => day(x) === day(t)).length > 1
+    ? `${day(t)} ${new Date(t.completed_at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" })}`
+    : day(t);
+
+  return (
+    <>
+      <H2>지난 결과와 비교</H2>
+      {past.length > 1 && (
+        <label className="flex flex-col gap-1 text-xs">
+          견줄 지난 결과
+          <select value={before.id} onChange={e => setId(Number(e.target.value))} className="card min-h-12 w-full px-3 text-base">
+            {past.map(t => <option key={t.id} value={t.id}>{name(t)}</option>)}
+          </select>
+        </label>
+      )}
+      <Win title={`${name(before)} → 최근`} tone="blue">
+        <dl className="px-4 py-1">
+          {AREA_TEXT.map(([label, read]) => {
+            const a = read(before.result), b = read(now.result);
+            return (
+              <div key={label} className="border-b-2 border-dashed border-[#a9d0f5] py-3 text-[13px] leading-6 last:border-0">
+                <dt className="jua">{label}{a !== b && <span className="tag tag-pink ml-2">달라졌어요</span>}</dt>
+                {a === b ? <dd>{b}</dd> : <><dd className="opacity-75">지난번: {a}</dd><dd>이번: {b}</dd></>}
+              </div>
+            );
+          })}
+        </dl>
+      </Win>
+      <p className="text-xs leading-5">달라진 것은 자연스러운 일이에요. 요즘의 나를 살펴보는 데 참고해 주세요.</p>
+    </>
   );
 }
 
@@ -71,7 +123,9 @@ export default function My() {
 
       <H2>지난 테스트 결과</H2>
       {!tests.length && <p className="card p-4 text-sm">아직 마친 테스트가 없어요. <Link to="/test" className="underline">나 알아보기</Link></p>}
-      {tests.map(t => <Row key={t.id} to={`/result/${t.id}`} title={new Date(t.completed_at).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" })} sub={t.result.headline} />)}
+      {tests.map(t => <Row key={t.id} to={`/result/${t.id}`} title={day(t)} sub={t.result.headline} />)}
+
+      {tests.length > 1 && <Changes tests={tests} />}
 
       <div className="mt-4 flex justify-center gap-6 text-xs">
         <button type="button" className="min-h-11 underline" onClick={logout}>로그아웃</button>
