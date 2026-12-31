@@ -1,8 +1,12 @@
+import { Search } from "lucide-react";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { useStore, useView } from "../api";
+import { useCareer, useStore, useView } from "../api";
 import { Cloud, Friend, IconArt } from "../art";
 import type { Career } from "../types";
 import { Back, H2, Notice, ProgramCard, Row, Save, Screen, Win } from "../ui";
+
+const PAGE = 20;
 
 function Recommended({ career: c, reason }: { career: Career; reason: string }) {
   return (
@@ -26,12 +30,19 @@ export function CareerList() {
   const kind = params.get("kind") === "major" ? "major" : "job";
   const field = params.get("field") ?? "전체";
   const result = tests[0]?.result;
-  const set = (k: string, f: string) => setParams({ kind: k, ...(f !== "전체" && { field: f }) }, { replace: true });
+  const word = params.get("q") ?? "";
+  const [shown, setShown] = useState(PAGE);
+  const set = (k: string, f: string, q = word) => {
+    setShown(PAGE);
+    setParams({ kind: k, ...(f !== "전체" && { field: f }), ...(q && { q }) }, { replace: true });
+  };
   const of = (list: { id: string; reasons: string[] }[] = []) => list.map(r => ({ r, c: careers.find(c => c.id === r.id)! })).filter(x => x.c?.kind === kind);
   const recommended = of(result?.recommendations), surprise = of(result?.surprise);
   const sameKind = careers.filter(c => c.kind === kind);
-  const fields = ["전체", ...new Set(sameKind.map(c => c.field))];
-  const all = sameKind.filter(c => field === "전체" || c.field === field);
+  const fields = ["전체", ...[...new Set(sameKind.map(c => c.field))].sort((a, b) => Number(a === "그 밖의 분야") - Number(b === "그 밖의 분야"))];
+  const plain = (s: string) => s.replace(/\s/g, "").toLowerCase();
+  const all = sameKind.filter(c => (field === "전체" || c.field === field) && plain(c.name + c.summary).includes(plain(word)))
+    .sort((a, b) => Number(plain(b.name).includes(plain(word))) - Number(plain(a.name).includes(plain(word))));
 
   return (
     <Screen tab="/careers">
@@ -54,15 +65,21 @@ export function CareerList() {
         </Win>
       )}
 
-      <H2>전체 보기</H2>
+      <H2 aside={`${all.length}개`}>전체 보기</H2>
+      <label className="card flex min-h-12 items-center gap-2 px-3">
+        <Search size={18} aria-hidden="true" />
+        <input type="search" value={word} onChange={e => set(kind, field, e.target.value)} aria-label={`${kind === "job" ? "직업" : "전공"} 검색`} placeholder={kind === "job" ? "직업 이름이나 하는 일" : "전공 이름이나 배우는 것"} className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" />
+      </label>
       <div className="flex flex-wrap gap-2">{fields.map(f => <button key={f} type="button" aria-pressed={field === f} onClick={() => set(kind, f)} className="chip">{f}</button>)}</div>
-      <ul className="card px-3">
-        {all.map(c => (
+      {!all.length && <p className="card p-4 text-sm">찾는 것이 없어요. 검색어를 줄이거나 분야를 ‘전체’로 바꿔 보세요.</p>}
+      {all.length > 0 && <ul className="card px-3">
+        {all.slice(0, shown).map(c => (
           <li key={c.id} className="border-b-2 border-dashed border-[#a9d0f5] last:border-0">
             <Link to={`/careers/${c.id}`} className="block py-3"><strong className="jua block text-[15px] font-normal">{c.name}</strong><span className="text-xs">{c.summary}</span></Link>
           </li>
         ))}
-      </ul>
+      </ul>}
+      {all.length > shown && <button type="button" className="btn btn-yellow" onClick={() => setShown(shown + PAGE)}>더 보기</button>}
     </Screen>
   );
 }
@@ -75,13 +92,13 @@ export { Stars };
 export function CareerDetail() {
   const { id } = useParams();
   const { careers, programs, tests } = useStore().data!;
-  const c = careers.find(x => x.id === id);
+  const { career: c, ready, error, retry } = useCareer(careers.find(x => x.id === id));
   useView("careers", c?.id);
   if (!c) return <Screen tab="/careers"><Back /><Notice title="없는 진로예요"><Link to="/careers" className="btn btn-yellow">진로 목록으로</Link></Notice></Screen>;
   const result = tests[0]?.result;
   const match = result && [...result.recommendations, ...result.surprise].find(r => r.id === c.id);
-  const related = c.related.map(i => careers.find(x => x.id === i)!);
-  const similar = c.similar.map(i => careers.find(x => x.id === i)!);
+  const related = c.related.map(i => careers.find(x => x.id === i)!).filter(Boolean);
+  const similar = c.similar.map(i => careers.find(x => x.id === i)!).filter(Boolean);
   const linked = programs.filter(p => p.careers.includes(c.id));
   const job = c.kind === "job";
 
@@ -105,19 +122,20 @@ export function CareerDetail() {
           <ul className="card flex flex-col gap-3 p-4">{result.values.map(v => <li key={v.id} className="text-sm leading-6"><span className="tag mr-2">{v.label}</span>{v.question}</li>)}</ul>
         </>
       )}
-      <H2>{job ? "실제로 하는 일" : "배우는 내용"}</H2>
-      <Stars items={c.list} />
+      {!ready && (error
+        ? <div className="card flex flex-col items-center gap-3 p-4 text-sm"><p>{error}</p><button type="button" className="chip" onClick={retry}>다시 시도</button></div>
+        : <p className="card p-4 text-sm" role="status">자세한 내용을 불러오고 있어요</p>)}
+      {c.list.length > 0 && <><H2>{job ? "실제로 하는 일" : "배우는 내용"}</H2><Stars items={c.list} /></>}
 
-      {c.env && (
-        <Win title="일하는 환경" tone="blue">
+      {c.env && c.env.length > 0 && (
+        <Win title={!c.source ? "일하는 환경" : job ? "일하는 환경과 준비" : "준비하며 살펴볼 것"} tone="blue">
           <dl className="px-4 py-1">{c.env.map(([k, v]) => <div key={k} className="grid grid-cols-[88px_1fr] gap-2 border-b-2 border-dashed border-[#a9d0f5] py-3 text-[13px] last:border-0"><dt className="jua">{k}</dt><dd>{v}</dd></div>)}</dl>
         </Win>
       )}
-      {c.future && <><H2>앞으로의 변화</H2><div className="card !bg-sky p-3 text-[13px] leading-6">{c.future}<p className="mt-1 text-xs">출처와 기준 연도: <span className="tag tag-pink">확인 필요</span></p></div></>}
-      {c.methods && (
+      {c.future && <><H2>앞으로의 변화</H2><div className="card !bg-sky p-3 text-[13px] leading-6">{c.future}<p className="mt-1 text-xs">출처와 기준 연도: {c.source ?? <span className="tag tag-pink">확인 필요</span>}</p></div></>}
+      {!job && (
         <>
-          <H2>수업 방식</H2>
-          <p className="text-[13px] leading-6">{c.methods}</p>
+          {c.methods && <><H2>수업 방식</H2><p className="text-[13px] leading-6">{c.methods}</p></>}
           <Link to="/compare" className="btn btn-yellow">교육 환경 비교하기</Link>
         </>
       )}
@@ -125,7 +143,7 @@ export function CareerDetail() {
       {related.length > 0 && <><H2>{job ? "관련 전공" : "이어지는 직업"}</H2>{related.map(x => <Row key={x.id} to={`/careers/${x.id}`} icon={x.icon} title={x.name} sub={x.summary} />)}</>}
       {linked.length > 0 && <><H2>관련 프로그램</H2>{linked.map(p => <ProgramCard key={p.id} program={p} />)}</>}
       {similar.length > 0 && <><H2>{job ? "비슷한 직업" : "비슷한 전공"}</H2><div className="flex flex-wrap gap-2">{similar.map(x => <Link key={x.id} to={`/careers/${x.id}`} className="chip">{x.name}</Link>)}</div></>}
-      <p className="text-center text-xs opacity-75">화면 속 기관, 금액, 날짜는 예시예요</p>
+      <p className="text-center text-xs opacity-75">{c.source ? `출처: ${c.source}` : ready && "화면 속 기관, 금액, 날짜는 예시예요"}</p>
     </Screen>
   );
 }

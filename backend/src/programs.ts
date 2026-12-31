@@ -5,7 +5,7 @@ import { toEnvTags } from "./env-match.ts";
 const GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
 const MIDDLE = "중1~중3", HIGH = "고1~고3", ALL = "중1~고3";
 
-/** 공고 표에 없어서 지원 자격과 소개를 읽고 손으로 정한 값: [분야, 그림, 학년, 이어지는 진로] */
+/** 공고 표에 없어서 지원 자격과 소개를 읽고 손으로 정한 값: [분야, 그림, 학년, 이어지는 예시 진로] */
 const EXTRA: Record<string, [field: string, icon: string, grades: string, careers: string[]]> = {
   P001: ["사람과 마음", "plane", ALL, ["event"]],
   P002: ["과학", "flask", ALL, ["editor", "media"]],
@@ -43,10 +43,12 @@ export function costWon(cost: string) {
 }
 
 export function toProgram(r: RowDataPacket) {
-  const [field, icon, range, careers] = EXTRA[r.id] ?? ["여러 분야", "planet", ALL, []];
+  const [field, icon, range, sampleCareers] = EXTRA[r.id] ?? ["여러 분야", "planet", ALL, []];
   const online = /^온라인( 접수)?$/.test(r.location_or_online);
   // 원본에 '무료'처럼 동의 여부로 읽을 수 없는 값이 있다.
   const consent = /필요|안내|동의/.test(r.guardian_consent) ? r.guardian_consent : "확인 필요";
+  // 진짜 진로 표가 있으면 팀 연결표(program_careers)를 쓴다.
+  const careers: string[] = r.has_careers ? (r.career_ids ?? "").split(",").filter(Boolean) : sampleCareers;
   return {
     id: r.id as string, name: r.name, org: r.organizer, category: r.category, field, icon,
     country: r.country, online, place: r.location_or_online,

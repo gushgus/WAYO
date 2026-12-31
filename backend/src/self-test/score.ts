@@ -1,5 +1,6 @@
 // 점수와 결과: "WAYO 자기이해 테스트 문항과 결과 정의"의 채점 규칙.
 import type { Area, Career, Question, Ranked, Result, Score, Trait } from "../../../src/types.ts";
+import type { RankedCareer } from "../careers.ts";
 import { AB, CHAPTERS, ENV_AXES, INTERESTS, STRENGTHS, TRAITS, VALUES } from "./questions.ts";
 
 const HIGH = 11;
@@ -55,22 +56,39 @@ function fit(career: Career, scores: Record<string, number>, traits: Trait[], sk
   const score = total ? parts.reduce((a, p) => a + p.weight * p.value, 0) / total : 0;
   const reasons = parts.filter(p => p.value >= 50).sort((a, b) => b.value * b.weight - a.value * a.weight).slice(0, 2)
     .map(p => traits.find(t => t.id === p.id)!.reason);
-  return { id: career.id, score, reasons };
+  // 더하는 순서에 따라 생기는 아주 작은 차이는 없앤다.
+  return { id: career.id, score: Math.round(score * 1000) / 1000, reasons };
 }
 
 /** 흥미와 강점만 쓴다. 가치관은 직업을 빼는 데 쓰지 않는다. */
-export function recommend(careers: Career[], traits: Trait[], scores: Record<string, number>, topInterest: string[], chosenFields: string[]) {
-  const near = (c: Career) => chosenFields.includes(c.field) || c.traits.some(([id, weight]) => weight === 3 && topInterest.includes(id));
-  const inside = careers.filter(near).map(c => fit(c, scores, traits, false)).sort((a, b) => b.score - a.score);
-  const pick = (kind: Career["kind"]) => inside.filter(r => r.score >= 60 && careers.find(c => c.id === r.id)!.kind === kind).slice(0, 5);
+export function recommend(careers: RankedCareer[], traits: Trait[], scores: Record<string, number>, topInterest: string[], chosenFields: string[]) {
+  const byId = new Map(careers.map(c => [c.id, c]));
+  const chosen = (c: RankedCareer) => (c.interests ?? [c.field]).some(f => chosenFields.includes(f));
+  const near = (c: RankedCareer) => chosen(c) || c.traits.some(([id, weight]) => weight === 3 && topInterest.includes(id));
+  // 커리어넷 특성은 직업군 단위라 같은 점수가 많다. 고른 관심 분야, 이어지는 프로그램이 있는 것, 많이 찾아본 것 순으로 가르고 한 직업군은 두 개까지만 고른다.
+  const order = (a: { id: string; score: number }, b: { id: string; score: number }) => {
+    const x = byId.get(a.id)!, y = byId.get(b.id)!;
+    return b.score - a.score || Number(chosen(y)) - Number(chosen(x)) || Number(y.hasProgram ?? false) - Number(x.hasProgram ?? false) || (y.popularity ?? 0) - (x.popularity ?? 0);
+  };
+  const inside = careers.filter(near).map(c => fit(c, scores, traits, false)).sort(order);
+  const pick = (kind: Career["kind"]) => {
+    const groups = new Map<string, number>();
+    return inside.filter(r => {
+      const c = byId.get(r.id)!;
+      if (r.score < 60 || c.kind !== kind) return false;
+      if (!c.group) return true;
+      groups.set(c.group, (groups.get(c.group) ?? 0) + 1);
+      return groups.get(c.group)! <= 2;
+    }).slice(0, 5);
+  };
   const surprise = careers.filter(c => !near(c)).map(c => fit(c, scores, traits, true))
-    .filter(r => r.score >= 60 && r.reasons.length).sort((a, b) => b.score - a.score).slice(0, 2);
+    .filter(r => r.score >= 60 && r.reasons.length).sort(order).slice(0, 2);
   // 맞는 정도 숫자는 정답처럼 보이지 않게 밖으로 내보내지 않는다.
   const strip = ({ id, reasons }: { id: string; reasons: string[] }) => ({ id, reasons });
   return { recommendations: [...pick("job"), ...pick("major")].map(strip), surprise: surprise.map(strip) };
 }
 
-export function buildResult(questions: Question[], careers: Career[], answers: Answers, fields: string[], seconds: number): Result {
+export function buildResult(questions: Question[], careers: RankedCareer[], answers: Answers, fields: string[], seconds: number): Result {
   const interest = rank(INTERESTS, answers, 1), strength = rank(STRENGTHS, answers, 19);
   if (interest.all.every(x => x.sum <= 6)) {
     interest.note = "아직 끌리는 활동을 만나지 못했을 수 있어요. 짧고 가벼운 체험부터 시작해 보세요.";

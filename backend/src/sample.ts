@@ -1,4 +1,4 @@
-// 직업·전공은 확정 자료가 오기 전까지 화면에서 쓰던 예시(지어낸 자료)를 그대로 쓴다.
+// 커리어넷 자료를 받기 전에만 쓰는 직업·전공 예시(지어낸 자료).
 import { readFileSync } from "node:fs";
 import type { Career } from "../../src/types.ts";
 

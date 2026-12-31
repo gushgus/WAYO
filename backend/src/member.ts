@@ -1,10 +1,10 @@
 import { type RequestHandler, Router } from "express";
 import type { ActivityRepository } from "./activity.ts";
 import type { User } from "./auth-repository.ts";
+import { type CareerRepository, toPublic } from "./career-repository.ts";
 import { envMatch } from "./env-match.ts";
 import { HttpError } from "./errors.ts";
 import type { MemberRepository, SavedType } from "./member-repository.ts";
-import { sample } from "./sample.ts";
 import { TEST_VERSION } from "./self-test/questions.ts";
 import type { TestRepository } from "./self-test/repository.ts";
 
@@ -15,11 +15,11 @@ const WORRIES = ["내가 뭘 잘하는지 모르겠어요", "관심은 있는데
 
 const koreaToday = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 
-export function memberRoutes(repo: MemberRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler) {
+export function memberRoutes(repo: MemberRepository, careers: CareerRepository, tests: TestRepository, activities: ActivityRepository, requireUser: RequestHandler) {
   const router = Router();
   router.use(requireUser);
   const checkItem = async (type: string, id: string) => {
-    const list: { id: string }[] = type === "careers" ? sample.careers : type === "programs" ? await repo.programs() : [];
+    const list: { id: string }[] = type === "careers" ? await careers.list() : type === "programs" ? await repo.programs() : [];
     if (!list.some(x => x.id === id)) throw new HttpError(404, "NOT_FOUND", "없는 항목이에요");
     return type as SavedType;
   };
@@ -45,9 +45,16 @@ export function memberRoutes(repo: MemberRepository, tests: TestRepository, acti
   });
 
   router.get("/catalog", async (_req, res) => {
-    const [programs, countries, { tests: done }] = await Promise.all([repo.programs(), repo.countries(), tests.history(res.locals.user.id, TEST_VERSION)]);
+    const [careerList, programs, countries, { tests: done }] = await Promise.all([careers.list(), repo.programs(), repo.countries(), tests.history(res.locals.user.id, TEST_VERSION)]);
     const env = done[0]?.result.env;
-    res.json({ ...sample, countries, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
+    res.json({ careers: careerList.map(toPublic), countries, programs: programs.map(p => ({ ...p, match: envMatch(env, p.env) })), today: koreaToday() });
+  });
+
+  // 직업·전공의 긴 내용은 목록에 넣지 않고 상세를 열 때 준다.
+  router.get("/careers/:id", async (req, res) => {
+    const career = await careers.find(req.params.id);
+    if (!career) throw new HttpError(404, "NOT_FOUND", "없는 진로예요");
+    res.json(career);
   });
 
   router.put("/me/saved/:type/:id", async (req, res) => {

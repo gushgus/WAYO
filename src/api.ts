@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from "react";
-import type { Catalog, Profile, Saved, TestRow } from "./types";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Career, Catalog, Profile, Saved, TestRow } from "./types";
 
 const KEY = "wayo-token";
 export const getToken = () => localStorage.getItem(KEY) ?? "";
@@ -175,4 +175,27 @@ export function useView(type: keyof Saved, id?: string) {
   useEffect(() => {
     if (id) track("view", type, id);
   }, [type, id]);
+}
+
+/** 목록에는 진로의 긴 내용이 없을 수 있다. 그럴 때 상세를 따로 받아 온다. */
+export function useCareer(career?: Career) {
+  const [detail, setDetail] = useState<Career>();
+  const [error, setError] = useState("");
+  const [tries, setTries] = useState(0);
+  const id = career?.id;
+  const full = !career || career.list.length > 0;
+  useEffect(() => {
+    if (full || !id) return;
+    let alive = true;
+    setError("");
+    api<Career>(`/careers/${id}`).then(
+      (c) => alive && setDetail(c),
+      (e) => alive && setError((e as Error).message),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, full, tries]);
+  const ready = full ? career : detail?.id === id ? detail : undefined;
+  return { career: ready ?? career, ready: !!ready, error, retry: () => setTries((n) => n + 1) };
 }

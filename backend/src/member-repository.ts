@@ -56,7 +56,8 @@ export function memberRepository(db: Pool) {
     },
 
     async programs() {
-      const [rows] = await db.query<RowDataPacket[]>({ sql: "SELECT o.*, (SELECT GROUP_CONCAT(t.tag) FROM program_env_tags t WHERE t.program_id = o.id) AS env_tags FROM youth_opportunities o ORDER BY o.application_deadline, o.id", dateStrings: true });
+      const [rows] = await db.query<RowDataPacket[]>({ sql: `SELECT o.*, (SELECT GROUP_CONCAT(t.tag) FROM program_env_tags t WHERE t.program_id = o.id) AS env_tags,
+        (SELECT GROUP_CONCAT(p.career_id) FROM program_careers p WHERE p.program_id = o.id) AS career_ids, EXISTS (SELECT 1 FROM careers) AS has_careers FROM youth_opportunities o ORDER BY o.application_deadline, o.id`, dateStrings: true });
       return rows.map(toProgram);
     },
 

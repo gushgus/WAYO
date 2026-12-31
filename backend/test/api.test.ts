@@ -4,9 +4,11 @@ import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import mysql, { type Pool, type RowDataPacket } from "mysql2/promise";
+import { moveFromSamples } from "../dev/careers.ts";
 import { activityRepository } from "../src/activity.ts";
 import { createApp } from "../src/app.ts";
 import { authRepository } from "../src/auth-repository.ts";
+import { careerRepository } from "../src/career-repository.ts";
 import { memberRepository } from "../src/member-repository.ts";
 import { testRepository } from "../src/self-test/repository.ts";
 
@@ -15,6 +17,12 @@ const conn = { host: process.env.DB_HOST ?? "127.0.0.1", port: Number(process.en
 let db: Pool;
 let base = "";
 let close = () => {};
+
+const makeApp = () => createApp({
+  repo: authRepository(db), members: memberRepository(db), careers: careerRepository(db), tests: testRepository(db), activities: activityRepository(db), googleClientId: "test-client", jwtSecret: "x".repeat(32), production: false, trustProxy: 1,
+  // 구글 대신: "ok:민지" 는 통과, 나머지는 가짜로 본다.
+  verifyGoogle: async c => (c.startsWith("ok:") ? { sub: c.slice(3), email: `${c.slice(3)}@example.com`, name: c.slice(3) } : null),
+});
 
 before(async () => {
   const setup = await mysql.createConnection({ ...conn, multipleStatements: true });
@@ -25,12 +33,7 @@ before(async () => {
   }
   await setup.end();
   db = mysql.createPool({ ...conn, database: name, charset: "utf8mb4" });
-  const app = createApp({
-    repo: authRepository(db), members: memberRepository(db), tests: testRepository(db), activities: activityRepository(db), googleClientId: "test-client", jwtSecret: "x".repeat(32), production: false, trustProxy: 1,
-    // 구글 대신: "ok:민지" 는 통과, 나머지는 가짜로 본다.
-    verifyGoogle: async c => (c.startsWith("ok:") ? { sub: c.slice(3), email: `${c.slice(3)}@example.com`, name: c.slice(3) } : null),
-  });
-  const server = app.listen(0);
+  const server = makeApp().listen(0);
   await new Promise(r => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
   close = () => server.close();
@@ -258,4 +261,58 @@ test("나라 비교: 세 나라의 모든 칸이 채워져 있다", async () => 
   assert.deepEqual(c.map((x: { code: string }) => x.code), ["kr", "us", "de"]);
   for (const x of c) assert.equal(Object.values(x.info).filter(Boolean).length, 12);
   assert.deepEqual([c[0].tags, c[2].tags], [["이론", "안내"], ["실습", "자율", "깊게"]]);
+});
+
+test("커리어넷 자료가 있으면 예시 대신 쓰고, 예시로 남긴 저장과 추천을 옮긴다", async () => {
+  const mine = await bearer("mover");
+  await call("PUT", "/me/profile", { grade: "고1", fields: ["기술"] }, mine);
+  await call("PUT", "/me/saved/careers/computer", undefined, mine);
+  await call("POST", "/me/activities", { action: "view", type: "careers", id: "computer" }, mine);
+  const { id, questions } = (await call("POST", "/test-sessions", undefined, mine)).body;
+  for (const q of questions) await call("PUT", `/test-sessions/${id}/answers/${q.id}`, { answer: q.kind === "scale" ? (["q1", "q2", "q3", "q19", "q20", "q21"].includes(q.id) ? "5" : "2") : answerFor(q) }, mine);
+  await call("POST", `/test-sessions/${id}/complete`, undefined, mine);
+
+  const job = (n: number) => ({ type: "job", code: `t${n}`, name: n ? `테스트 직업 ${n}` : "모바일앱개발자", field: n < 4 ? "IT/SW" : "음식", summary: "앱을 만들어요. 둘째 문장이에요.",
+    detail: { themes: [n < 4 ? "IT/SW" : "음식"], list: { aptit_name: n < 4 ? "IT관련전문직" : "조리 관련직", views: n }, view: { workList: [{ work: "- <b>기능</b>을 정해요" }], forecastList: [{ forecast: "늘어나요" }], baseInfo: { edit_dt: "2023-02-22" }, performList: { environment: [null] }, certiList: "" } },
+    traits: [["interest", "만들기"], ["strength", "다루는 힘"]].map(([type, trait]) => ({ type, trait, weight: 3, reason: "" })) });
+  const jobs = Array.from({ length: 8 }, (_, n) => job(n));
+  const major = { type: "major", code: "569", name: "컴퓨터공학과", field: "공학계열", summary: "컴퓨터를 배워요.", traits: jobs[0].traits,
+    detail: { school: "대학교", list: {}, view: { main_subject: [{ SBJECT_NM: "운영체제", SBJECT_SUMRY: "원리를 배워요" }] } } };
+  const { save } = await import(new URL("../../scripts/careernet/db.mjs", import.meta.url).href);
+  const one = await db.getConnection();
+  await save(one, { rows: [...jobs, major], pairs: [[jobs[0], major], [jobs[1], major]], today: "2026-12-31" });
+  one.release();
+  const links = await mysql.createConnection({ ...conn, database: name, charset: "utf8mb4", multipleStatements: true });
+  await links.query(await readFile(new URL("../../scripts/careernet/program_links.sql", import.meta.url), "utf8"));
+  await links.end();
+  await moveFromSamples(db);
+  await moveFromSamples(db);
+
+  const before = base, beforeClose = close;
+  const server = makeApp().listen(0);
+  await new Promise(r => server.once("listening", r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
+  close = () => { beforeClose(); server.close(); };
+
+  const c = (await call("GET", "/catalog", undefined, mine)).body;
+  const find = (x: string) => c.careers.find((y: { name: string }) => y.name === x);
+  const app = find("모바일앱개발자"), computer = find("컴퓨터공학과");
+  assert.equal(c.careers.length, 9);
+  assert.deepEqual([app.summary, app.field, app.popularity, app.group], ["앱을 만들어요.", "IT/SW", undefined, undefined]);
+  assert.ok(c.programs.find((p: { id: string }) => p.id === "P006").careers.includes(app.id));
+
+  const detail = (await call("GET", `/careers/${app.id}`, undefined, mine)).body;
+  assert.deepEqual([detail.summary, detail.list, detail.future, detail.source], ["앱을 만들어요. 둘째 문장이에요.", ["기능을 정해요"], "늘어나요", "커리어넷, 2023-02-22 수정"]);
+  assert.deepEqual([detail.related, detail.similar[0]], [[computer.id], find("테스트 직업 1").id]);
+  const m = (await call("GET", `/careers/${computer.id}`, undefined, mine)).body;
+  assert.deepEqual([m.list, m.source], [["운영체제: 원리를 배워요"], "커리어넷, 2026-12-31 확인"]);
+  assert.equal((await call("GET", "/careers/computer", undefined, mine)).status, 404);
+
+  const me = (await call("GET", "/me", undefined, mine)).body;
+  assert.deepEqual(me.saved.careers, [computer.id]);
+  assert.deepEqual(me.recent, [{ type: "careers", id: computer.id }]);
+  // 고른 분야(기술)의 프로그램이 있는 직업이 먼저, 같은 직업군은 두 개까지
+  assert.deepEqual(me.tests[0].result.recommendations.map((r: { id: string }) => r.id),
+    [app.id, find("테스트 직업 3").id, find("테스트 직업 7").id, find("테스트 직업 6").id, computer.id]);
+  base = before;
 });

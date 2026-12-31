@@ -5,7 +5,7 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 ## 실행
 
 1. `npm install`
-2. `npm run setup`: 구글 클라이언트 ID 와 MySQL root 비밀번호를 물어보고, `wayo` 데이터베이스와 전용 계정, 임시 표, `.env` 를 만든다. root 비밀번호는 저장하지 않는다.
+2. `npm run setup`: 구글 클라이언트 ID, MySQL root 비밀번호, 커리어넷 인증키(처음 한 번, 없으면 Enter)를 물어보고, `wayo` 데이터베이스와 전용 계정, 임시 표, `.env` 를 만든다. root 비밀번호와 인증키는 저장하지 않는다. 직업·전공을 받는 데 2~5분 걸린다.
 3. `npm run dev`
 
 직접 하려면 `.env.example` 을 `.env` 로 복사해 채우고 `dev/tables.temp.sql` 을 실행한다.
@@ -25,7 +25,8 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 | `GET /me` | 계정, 기본 정보(`profile`), 저장 목록, 끝낸 테스트 결과(`tests`), 하던 테스트가 있는지(`inProgress`), 최근에 본 것 5개(`recent`) |
 | `PUT /me/profile` | `{ grade, fields, worry }` 저장 |
 | `DELETE /me` | 탈퇴. 회원의 모든 기록을 지운다 |
-| `GET /catalog` | 직업·전공(지어낸 예시, `data/sample-catalog.json`), 나라별 교육(`country_education_comparison` 표), 프로그램(`youth_opportunities` 표의 공고), 한국 날짜 |
+| `GET /catalog` | 직업·전공(커리어넷 `careers` 표. 비어 있으면 지어낸 예시 `data/sample-catalog.json`), 나라별 교육(`country_education_comparison` 표), 프로그램(`youth_opportunities` 표의 공고), 한국 날짜 |
+| `GET /careers/:id` | 직업·전공 하나의 자세한 내용(하는 일, 환경, 전망, 관련·비슷한 진로, 출처) |
 | `PUT`, `DELETE /me/saved/:type/:id` | 저장과 취소. `type` 은 `careers`, `programs` |
 | `POST /me/activities` | `{ action, type, id }`. `action` 은 `view`(상세 보기), `apply_click`(신청 페이지 열기). 저장·취소, 테스트 시작·완료는 서버가 직접 남긴다 |
 | `GET /tests/current` | 문항 수와 걸리는 시간 |
@@ -35,7 +36,9 @@ Express, TypeScript, MySQL 8.0 이상, Node.js 22.18 이상(권장 24). 구글 �
 
 문항과 채점(`src/self-test/questions.ts`, `score.ts`)은 `worker/` 의 것을 옮겨 왔다. `worker/` 를 없애기 전에 고치면 두 곳을 함께 고친다.
 
-`npm run setup` 은 팀 SQL 을 모두 넣는다: `db/mysql/`(공고, 나라 비교, 태그와 이유), `scripts/careernet/`(진로 표와 연결표). 커리어넷 직업·전공은 `npm run careernet`(인증키 필요)으로 받은 뒤 setup 을 한 번 더 실행하면 프로그램과 연결된다. 아직 `/catalog` 의 진로는 이 표를 쓰지 않는다.
+`npm run setup` 은 팀 SQL 을 모두 넣는다: `db/mysql/`(공고, 나라 비교, 태그와 이유), `scripts/careernet/`(진로 표와 연결표). 진로 표가 비어 있으면 커리어넷 자료를 받고, 예시 진로로 남긴 저장·활동 기록·추천을 실제 진로로 옮긴다. 나중에 내용만 새로 받을 때는 WAYO 폴더에서 `npm run careernet` 을 쓴다.
+
+추천 순서(`src/self-test/score.ts`): 점수, 고른 관심 분야, 이어지는 프로그램이 있는지, 커리어넷 조회 수. 커리어넷 특성은 직업군 단위라 같은 점수가 많아 한 직업군은 두 개까지만 고른다. 커리어넷 분야와 WAYO 관심 분야의 짝(`src/careers.ts` 의 `FIELDS`)은 초안이라 팀 검토가 필요하다.
 
 학습 환경 태그(`program_env_tags`)는 공고에 적힌 값이 아니라 공고를 읽고 정한 초안이다. `/catalog` 의 `match` 는 최근 테스트의 학습 환경 결과와 태그를 비교한 값이다. 결과가 뚜렷한 기준만 써서 같은 쪽이면 더하고 반대쪽이면 뺀다(`src/env-match.ts`). 점수는 순서를 정하는 데만 쓰고 화면에는 숫자로 보이지 않는다.
 

@@ -1,14 +1,14 @@
 import { Router } from "express";
 import type { ActivityRepository } from "../activity.ts";
+import type { CareerRepository } from "../career-repository.ts";
 import { HttpError } from "../errors.ts";
 import type { MemberRepository } from "../member-repository.ts";
-import { sample } from "../sample.ts";
 import { CHAPTERS, QUESTIONS, shuffled, TEST_VERSION, validAnswer } from "./questions.ts";
 import type { TestRepository } from "./repository.ts";
 import { buildResult } from "./score.ts";
 
 /** 로그인 확인 뒤에 붙인다. */
-export function testRoutes(tests: TestRepository, members: MemberRepository, activities: ActivityRepository) {
+export function testRoutes(tests: TestRepository, members: MemberRepository, careers: CareerRepository, activities: ActivityRepository) {
   const router = Router();
   const find = async (userId: number, id: string) => {
     const session = await tests.find(userId, Number(id) || 0, TEST_VERSION);
@@ -37,9 +37,9 @@ export function testRoutes(tests: TestRepository, members: MemberRepository, act
     const userId = res.locals.user.id, id = Number(req.params.id);
     const session = await find(userId, req.params.id);
     if (!session.done) {
-      const [answers, profile] = await Promise.all([tests.answers(id), members.profile(userId)]);
+      const [answers, profile, careerList] = await Promise.all([tests.answers(id), members.profile(userId), careers.list()]);
       if (QUESTIONS.some(q => !answers[q.id])) throw new HttpError(400, "TEST_INCOMPLETE", "아직 답하지 않은 질문이 있어요");
-      const result = buildResult(QUESTIONS, sample.careers, answers, profile.fields, session.seconds);
+      const result = buildResult(QUESTIONS, careerList, answers, profile.fields, session.seconds);
       if (await tests.complete(id, result)) await activities.log(userId, "test_complete", "test", String(id));
     }
     res.json({ id });

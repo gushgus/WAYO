@@ -32,6 +32,8 @@ export type Career = {
   methods?: string;
   related: string[];
   similar: string[];
+  /** 자료의 출처와 날짜. 지어낸 예시에는 없다. */
+  source?: string;
 };
 
 /** 나라별 교육 환경. info 에 없는 항목은 화면에서 "확인 필요"로 보인다. */

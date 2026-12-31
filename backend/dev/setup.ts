@@ -5,6 +5,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { parseEnv } from "node:util";
 import mysql, { type RowDataPacket } from "mysql2/promise";
+import { countCareers, importCareers, moveFromSamples } from "./careers.ts";
 
 const envFile = new URL("../.env", import.meta.url);
 const file = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -28,6 +29,7 @@ async function ask(question: string, secret = false) {
 }
 
 async function main() {
+  let careersFailed = false;
   let clientId = env.GOOGLE_CLIENT_ID ?? "";
   while (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
     clientId = await ask("구글 클라이언트 ID (.apps.googleusercontent.com 으로 끝나요): ");
@@ -35,8 +37,8 @@ async function main() {
   const rootPassword = await ask("MySQL root 비밀번호 (입력해도 화면에 안 보여요): ", true);
 
   const port = Number(env.DB_PORT || 3306);
-  const db = await mysql.createConnection({
-    host: "127.0.0.1", port, user: "root", password: rootPassword,
+  const db = mysql.createPool({
+    host: "127.0.0.1", port, user: "root", password: rootPassword, connectionLimit: 1,
     charset: "utf8mb4", multipleStatements: true, allowPublicKeyRetrieval: true,
   });
   try {
@@ -58,7 +60,18 @@ async function main() {
       if (!found.length) await db.query(file(`../../db/mysql/${table}_mysql.sql`));
     }
     await db.query(file("../../scripts/careernet/schema.mysql.sql"));
+    if (!await countCareers(db)) {
+      const key = await ask("커리어넷 인증키 (입력해도 화면에 안 보여요. 없으면 그냥 Enter): ", true);
+      // 자료를 못 받아도 나머지 설치는 끝낸다. 화면에는 예시 직업·전공이 나온다.
+      if (key) try {
+        console.log("커리어넷에서 직업과 전공을 받아요. 2~5분 걸려요.");
+        importCareers(key, { host: "127.0.0.1", port, user: "wayo", password, database: "wayo" });
+      } catch {
+        careersFailed = true;
+      }
+    }
     await db.query(file("../../scripts/careernet/program_links.sql"));
+    if (await countCareers(db)) await moveFromSamples(db);
     await db.query(file("../../db/mysql/program_env_tags_mysql.sql"));
 
     put("GOOGLE_CLIENT_ID", clientId);
@@ -68,6 +81,7 @@ async function main() {
   } finally {
     await db.end();
   }
+  if (careersFailed) console.log("\n커리어넷 자료는 받지 못했어요. 인증키와 인터넷을 확인하고 npm run setup 을 다시 실행하면 이어서 받아요. 그동안은 예시 직업과 전공이 보여요.");
   console.log("\n준비됐어요. 이제 npm run dev 로 백엔드를 켜세요.");
 }
 
